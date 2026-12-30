@@ -1,0 +1,41 @@
+{
+  "name": "snapmind",
+  "productName": "SnapMind",
+  "version": "0.1.0",
+  "description": "macOS 截图 + 翻译 + AI 问答工具",
+  "main": "./out/main/index.js",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -k -n server,app -c blue,green \"npm:dev:server\" \"npm:dev:app\"",
+    "dev:server": "tsx watch server/index.ts",
+    "dev:app": "electron-vite dev",
+    "build": "electron-vite build",
+    "start:server": "tsx server/index.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json --composite false && tsc --noEmit -p tsconfig.web.json --composite false",
+    "test": "node --require tsx/cjs --test tests/*.test.cjs"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "electron": "^45.8.3",
+    "electron-vite": "^6.0.0",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.18",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6"
+  },
+  "allowScripts": {
+    "electron@45.8.3": true,
+    "esbuild@0.28.2": true
+  }
+}

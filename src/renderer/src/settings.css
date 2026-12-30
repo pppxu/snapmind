@@ -1,0 +1,238 @@
+.settings {
+  display: grid;
+  grid-template-columns: clamp(172px, 24vw, 214px) 1fr;
+  height: 100%;
+  background: #14161c;
+  color: #edf0f7;
+  font-size: 13px;
+  color-scheme: dark;
+}
+.settings aside,
+.settings main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.settings aside {
+  background: #101217;
+  border-right: 1px solid #282b33;
+  padding: 0 16px 20px;
+}
+.brand,
+.nav,
+.row,
+.recent,
+.connection,
+.settings footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand {
+  font-weight: 650;
+  font-size: 18px;
+  letter-spacing: -0.5px;
+  padding: 46px 5px 23px;
+}
+.settings button {
+  cursor: pointer;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+.settings button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.primary,
+.secondary {
+  border-radius: 9px;
+  padding: 9px 17px;
+  font-weight: 500;
+}
+.primary {
+  background: #4676ed;
+  color: white;
+  box-shadow: inset 0 1px #ffffff24;
+}
+.primary:hover {
+  background: #5485ff;
+}
+.secondary {
+  background: #262a33;
+  border: 1px solid #363b45;
+}
+.secondary:hover,
+.nav:hover {
+  background: #30343f;
+}
+.capture {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+}
+.capture kbd {
+  font: 11px system-ui;
+  background: #fff2;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.nav-title {
+  margin: 30px 10px 9px;
+  font-size: 11px;
+  color: #888f9e;
+}
+.nav {
+  padding: 11px 12px;
+  margin-bottom: 4px;
+  border-radius: 8px;
+  color: #aeb6c6;
+}
+.nav.chosen {
+  background: #222c43;
+  color: #9fbeff;
+}
+.connection {
+  margin-top: auto;
+  font-size: 11px;
+  color: #a1aabb;
+  padding: 0 7px;
+  gap: 7px;
+}
+.connection i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #efa659;
+}
+.connection .online {
+  background: #47d49d;
+}
+.settings section {
+  padding: 4px clamp(20px, 4vw, 42px) 25px;
+  overflow-y: auto;
+  flex: 1;
+}
+.settings h1 {
+  font-weight: 620;
+  font-size: 22px;
+  letter-spacing: 0.3px;
+}
+.settings p,
+.hint,
+.empty {
+  color: #99a2b5;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.settings p {
+  margin: 5px 0 20px;
+}
+.hint {
+  border-left: 2px solid #445777;
+  margin-top: 20px;
+  padding-left: 11px;
+}
+.options {
+  display: flex;
+  background: #0e1015;
+  border: 1px solid #252933;
+  border-radius: 10px;
+  padding: 4px;
+  gap: 2px;
+}
+.options button {
+  flex: 1;
+  color: #9da6b7;
+  border-radius: 7px;
+  padding: 8px 3px;
+  font-size: 12px;
+}
+.options button:hover {
+  color: white;
+}
+.options button[aria-pressed='true'] {
+  background: #283859;
+  color: #b8d0ff;
+  box-shadow: inset 0 0 0 1px #37507b;
+}
+.field {
+  display: block;
+  font-size: 12px;
+  color: #c4cbd8;
+  margin-top: 18px;
+}
+.field input,
+.field select,
+.field textarea {
+  display: block;
+  margin-top: 7px;
+  background: #1c2028;
+  border: 1px solid #303541;
+  color: #edf0f7;
+  padding: 10px 12px;
+  border-radius: 9px;
+  outline: none;
+  width: 100%;
+  font-size: 13px;
+  line-height: 20px;
+}
+.field :focus {
+  border-color: #5887ed;
+  box-shadow: 0 0 0 3px #4676ed18;
+}
+.settings footer {
+  border-top: 1px solid #292c34;
+  padding: 14px clamp(20px, 4vw, 42px);
+  justify-content: flex-end;
+}
+.settings footer span {
+  margin-right: auto;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.minor,
+.recent button,
+.connection button {
+  color: #90b4ff;
+  font-size: 12px;
+}
+.minor {
+  margin-top: 8px;
+}
+.row {
+  justify-content: space-between;
+}
+.switch {
+  padding: 14px 16px;
+  background: #1d2129;
+  border-radius: 10px;
+}
+.switch input {
+  accent-color: #4676ed;
+  width: 17px;
+  height: 17px;
+}
+.empty {
+  text-align: center;
+  padding: 70px 0;
+}
+.recent {
+  padding: 13px 0;
+  border-top: 1px solid #ffffff12;
+  color: #a6afbf;
+  font-size: 12px;
+  gap: 16px;
+}
+.recent img {
+  width: 104px;
+  height: 64px;
+  object-fit: contain;
+  background: #0e1015;
+  border-radius: 6px;
+}
+.recent strong {
+  font-weight: 500;
+  color: #eef1f8;
+}
