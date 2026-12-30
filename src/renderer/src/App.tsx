@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import type { ConfigUpdate, ConfigView, RecentItem } from '../../shared/types'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ConfigUpdate, ConfigView, KnowledgeConfig, RecentItem } from '../../shared/types'
 import { defaultPrompts, languages, providerIds, providers, type Provider } from '../../shared/providers'
 import { api } from './lib/api'
 import { dragStyle } from './lib/icons'
@@ -9,7 +9,6 @@ import {
   LibraryBig,
   History as HistoryIcon,
   Scan,
-  Keyboard,
   Sun,
   Moon,
   Monitor,
@@ -19,7 +18,8 @@ import {
   Check,
 } from 'lucide-react'
 import { currentTheme, setTheme } from './lib/theme'
-import { acceleratorFromEvent, prettyShortcut } from './lib/shortcut'
+import { DEFAULT_CAPTURE_SHORTCUT, prettyShortcut } from '../../shared/shortcut'
+import { ShortcutSettings } from './ShortcutSettings'
 import './settings.css'
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -60,7 +60,9 @@ function History({ shortcut }: { shortcut: string }) {
       {!items.length && (
         <div className="empty">
           <ImagePlus size={32} />
-          还没有截图，按 {prettyShortcut(shortcut)} 开始框选
+          {shortcut
+            ? `还没有截图，按 ${prettyShortcut(shortcut)} 开始框选`
+            : '还没有截图，点击「开始截图」框选'}
         </div>
       )}
       {items.map((item) => (
@@ -87,6 +89,13 @@ function History({ shortcut }: { shortcut: string }) {
 
 const tabs = ['模型服务', '翻译与指令', '知识库', '最近截图']
 const icons = [Bot, Languages, LibraryBig, HistoryIcon]
+const knowledgeSources = [
+  { id: 'local-docs', label: '本地文档', description: '检索本机的 Markdown 和 TXT 文件' },
+  { id: 'dify', label: 'Dify', description: '连接已有的 Dify 知识库' },
+  { id: 'ragflow', label: 'RAGFlow', description: '连接已有的 RAGFlow 数据集' },
+] as const
+
+type KnowledgeProvider = KnowledgeConfig['provider']
 function Appearance() {
   const [choice, choose] = useState(currentTheme)
   return (
@@ -140,13 +149,14 @@ function Brand() {
 
 export default function App() {
   const [tab, setTab] = useState(0)
-  const [shortcut, setShortcut] = useState('Alt+Command+A')
-  const [recording, setRecording] = useState(false)
-  const [shortcutNote, setShortcutNote] = useState('')
+  const [shortcut, setShortcut] = useState(DEFAULT_CAPTURE_SHORTCUT)
   const [saved, setSaved] = useState<ConfigView>()
   const [form, setForm] = useState<ConfigView>()
   const [key, setKey] = useState('')
   const [kbKey, setKbKey] = useState('')
+  const knowledgeDrafts = useRef<
+    Partial<Record<KnowledgeProvider, { config: KnowledgeConfig; key: string }>>
+  >({})
   const [clear, setClear] = useState(false)
   const [clearKB, setClearKB] = useState(false)
   const [error, setError] = useState('')
@@ -157,6 +167,7 @@ export default function App() {
     setForm(view)
     setKey('')
     setKbKey('')
+    knowledgeDrafts.current = {}
     setClear(false)
     setClearKB(false)
   }
@@ -177,32 +188,6 @@ export default function App() {
       .then(setShortcut)
       .catch(() => {})
   }, [])
-  // 录制新快捷键：按下组合即生效，Esc 取消
-  useEffect(() => {
-    if (!recording) return
-    const onKey = (e: KeyboardEvent): void => {
-      e.preventDefault()
-      e.stopPropagation()
-      if (e.key === 'Escape') {
-        setRecording(false)
-        return
-      }
-      const acc = acceleratorFromEvent(e)
-      if (!acc) return
-      void window.api.setCaptureShortcut(acc).then((res) => {
-        if (res.ok) {
-          setShortcut(acc)
-          setRecording(false)
-          setShortcutNote('')
-          setNotice('截图快捷键已更新')
-        } else {
-          setShortcutNote(res.error ?? '设置失败，换一个组合试试')
-        }
-      })
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [recording])
   useEffect(() => {
     if (!saved && error) {
       const timer = window.setTimeout(() => void load(), 4000)
@@ -241,14 +226,14 @@ export default function App() {
         reset(
           await api.putConfig({
             ...data,
-            knowledge: form.knowledge,
+            knowledge: form.knowledge.enabled ? form.knowledge : { enabled: false },
             targetLang: form.targetLang,
             prompts: form.prompts,
-            knowledgeKey: kbKey,
-            clearKnowledgeKey: clearKB,
+            knowledgeKey: form.knowledge.enabled ? kbKey : undefined,
+            clearKnowledgeKey: !form.knowledge.enabled && clearKB,
           })
         )
-        setNotice('已保存 · ' + providers[form.provider].name)
+        setNotice(tab === 2 ? '知识库设置已保存' : '已保存设置')
       }
     } catch (e) {
       setError((e as Error).message)
@@ -259,7 +244,24 @@ export default function App() {
   const profile = form?.profiles[form.provider]
   const same = profile?.baseURL === form?.baseURL.trim().replace(/\/+$/, '')
   const k = form?.knowledge
-  const kbSame = k?.baseURL === saved?.knowledge.baseURL && k?.provider === saved?.knowledge.provider
+  const kbSame =
+    k?.baseURL.trim().replace(/\/+$/, '') === saved?.knowledge.baseURL &&
+    k?.provider === saved?.knowledge.provider
+  const chooseKnowledge = (provider: KnowledgeProvider) => {
+    if (!k || provider === k.provider) return
+    knowledgeDrafts.current[k.provider] = { config: k, key: kbKey }
+    const draft = knowledgeDrafts.current[provider]
+    const prior = provider === saved?.knowledge.provider ? saved.knowledge : undefined
+    const config = draft?.config ??
+      prior ?? {
+        ...k,
+        provider,
+        dataset: '',
+        baseURL: provider === 'dify' ? 'https://api.dify.ai/v1' : '',
+      }
+    setKbKey(draft?.key ?? '')
+    update({ knowledge: { ...config, enabled: k.enabled } })
+  }
   const plan = key.trim().startsWith('sk-sp-') || form?.baseURL.includes('token-plan.')
   return (
     <div className="settings">
@@ -269,23 +271,16 @@ export default function App() {
         </div>
         <button className="capture" onClick={() => window.api.startCapture()}>
           <Scan size={16} />
-          开始截图 <kbd>{prettyShortcut(shortcut)}</kbd>
+          开始截图 {shortcut && <kbd>{prettyShortcut(shortcut)}</kbd>}
         </button>
-        <button
-          className="shortcut"
-          onClick={() => {
-            setShortcutNote('')
-            setRecording(!recording)
+        <ShortcutSettings
+          shortcut={shortcut}
+          onSave={(value) => {
+            setShortcut(value)
+            setError('')
+            setNotice('截图快捷键已保存')
           }}
-        >
-          <Keyboard size={14} />
-          {recording ? '按组合键 · Esc 取消' : '修改快捷键'}
-        </button>
-        {shortcutNote && (
-          <div className="hint" style={{ color: 'var(--danger)' }}>
-            {shortcutNote}
-          </div>
-        )}
+        />
         <div className="nav-title">偏好设置</div>
         {tabs.map((name, i) => {
           const Icon = icons[i]
@@ -389,7 +384,7 @@ export default function App() {
                     <ShieldCheck size={16} />
                     <div>
                       {plan
-                        ? 'Token Plan 请用截图栏的 Qoder 按钮，粘贴后提问。直连请填写百炼普通按量密钥。'
+                        ? '请填写百炼普通按量密钥和对应 API 地址。Token Plan 专属密钥无法在此使用。'
                         : !same && profile?.apiKeySet
                           ? '地址已变更。保存后将移除原地址的密钥，请重新填写。'
                           : form.provider === 'bailian'
@@ -435,101 +430,111 @@ export default function App() {
               {tab === 2 && (
                 <>
                   <h1>知识库</h1>
-                  <p>结合截图中的文字检索参考资料，并在回答下方显示来源。</p>
+                  <p>让 AI 在回答截图问题时查阅你的参考资料。</p>
                   <label className="row switch">
-                    启用知识库检索
+                    <span>
+                      启用知识库检索
+                      <small>{k.enabled ? '回答时会查询所选资料' : '关闭时可直接使用截图问答'}</small>
+                    </span>
                     <input
                       type="checkbox"
+                      role="switch"
+                      aria-label="启用知识库检索"
                       checked={k.enabled}
-                      onChange={(e) => update({ knowledge: { ...k, enabled: e.target.checked } })}
+                      onChange={(e) => {
+                        setClearKB(false)
+                        update({ knowledge: { ...k, enabled: e.target.checked } })
+                      }}
                     />
                   </label>
-                  <Field label="检索来源">
-                    <select
-                      value={k.provider}
-                      onChange={(e) => {
-                        const provider = e.target.value as typeof k.provider
-                        setKbKey('')
-                        setClearKB(false)
-                        update({
-                          knowledge:
-                            provider === saved?.knowledge.provider
-                              ? { ...saved.knowledge, enabled: k.enabled }
-                              : {
-                                  ...k,
-                                  provider,
-                                  dataset: '',
-                                  baseURL: provider === 'dify' ? 'https://api.dify.ai/v1' : '',
-                                },
-                        })
-                      }}
-                    >
-                      <option value="local-docs">本地文档</option>
-                      <option value="dify">Dify</option>
-                      <option value="ragflow">RAGFlow</option>
-                    </select>
-                  </Field>
-                  {k.provider === 'local-docs' ? (
-                    <Field label="文档目录 · Markdown / TXT">
-                      <input
-                        value={k.docsDir}
-                        onChange={(e) => update({ knowledge: { ...k, docsDir: e.target.value } })}
-                      />
-                    </Field>
-                  ) : (
+                  {k.enabled ? (
                     <>
-                      <Field label="知识库 API 地址">
-                        <input
-                          value={k.baseURL}
-                          placeholder="https://example.com/api/v1"
-                          onChange={(e) => {
-                            setKbKey('')
-                            update({ knowledge: { ...k, baseURL: e.target.value } })
-                          }}
-                        />
-                      </Field>
-                      <Field label="知识库 ID">
-                        <input
-                          value={k.dataset}
-                          onChange={(e) => update({ knowledge: { ...k, dataset: e.target.value } })}
-                        />
-                      </Field>
-                      <Field label="知识库 API Key">
-                        <input
-                          type="password"
-                          autoComplete="off"
-                          value={kbKey}
-                          placeholder={
-                            kbSame && form.knowledgeKeySet && !clearKB
-                              ? '已保存 · 留空保持不变'
-                              : '独立检索密钥'
-                          }
-                          onChange={(e) => {
-                            setKbKey(e.target.value)
-                            setClearKB(false)
-                            update({})
-                          }}
-                        />
-                      </Field>
-                      {form.knowledgeKeySet && (
-                        <button
-                          className="minor"
-                          onClick={() => {
-                            setClearKB(!clearKB)
-                            setKbKey('')
-                            update({})
-                          }}
-                        >
-                          {clearKB ? '取消移除' : '移除检索密钥'}
-                        </button>
+                      <fieldset className="knowledge-sources">
+                        <legend>检索来源</legend>
+                        {knowledgeSources.map(({ id, label, description }) => (
+                          <label key={id} className="knowledge-source">
+                            <input
+                              type="radio"
+                              name="knowledge-source"
+                              checked={k.provider === id}
+                              onChange={() => chooseKnowledge(id)}
+                            />
+                            <span>
+                              <strong>{label}</strong>
+                              <small>{description}</small>
+                            </span>
+                          </label>
+                        ))}
+                      </fieldset>
+                      {k.provider === 'local-docs' ? (
+                        <Field label="文档目录">
+                          <input
+                            value={k.docsDir}
+                            placeholder="server/data/kb"
+                            onChange={(e) => update({ knowledge: { ...k, docsDir: e.target.value } })}
+                          />
+                        </Field>
+                      ) : (
+                        <>
+                          <Field label={k.provider === 'dify' ? 'Dify API 地址' : 'RAGFlow API 地址'}>
+                            <input
+                              value={k.baseURL}
+                              placeholder={
+                                k.provider === 'dify'
+                                  ? 'https://api.dify.ai/v1'
+                                  : 'https://example.com/api/v1'
+                              }
+                              onChange={(e) => {
+                                setKbKey('')
+                                update({ knowledge: { ...k, baseURL: e.target.value } })
+                              }}
+                            />
+                          </Field>
+                          <Field label={k.provider === 'dify' ? '知识库 ID' : '数据集 ID'}>
+                            <input
+                              value={k.dataset}
+                              onChange={(e) => update({ knowledge: { ...k, dataset: e.target.value } })}
+                            />
+                          </Field>
+                          <Field label="检索 API Key">
+                            <input
+                              type="password"
+                              autoComplete="off"
+                              value={kbKey}
+                              placeholder={
+                                kbSame && form.knowledgeKeySet
+                                  ? '已保存 · 留空保留'
+                                  : '在所选知识库服务中获取'
+                              }
+                              onChange={(e) => {
+                                setKbKey(e.target.value)
+                                update({})
+                              }}
+                            />
+                          </Field>
+                        </>
                       )}
+                      <div className="hint">
+                        {k.provider !== 'local-docs' && '问题和截图识别文字会发送给所选服务。'}
+                        匹配的资料片段会随截图发给模型。
+                        {form.knowledgeKeySet &&
+                          !kbSame &&
+                          '保存新的来源或地址后，原检索密钥会被替换或移除。'}
+                      </div>
                     </>
-                  )}
-                  <div className="hint">
-                    {k.provider !== 'local-docs' && '问题和本地 OCR 文字会发送至所选知识库。'}
-                    匹配的资料会随截图发给模型。
-                    {form.knowledgeKeySet && !kbSame && '更换检索来源将清除旧的检索密钥。'}
-                  </div>
+                  ) : form.knowledgeKeySet ? (
+                    <label className="forget-knowledge-key">
+                      <input
+                        type="checkbox"
+                        checked={clearKB}
+                        onChange={(e) => {
+                          setClearKB(e.target.checked)
+                          update({})
+                        }}
+                      />
+                      保存时移除已存的检索密钥
+                    </label>
+                  ) : null}
                 </>
               )}
             </fieldset>

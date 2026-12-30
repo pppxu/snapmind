@@ -1,6 +1,6 @@
 import type { Provider } from './providers'
 
-export type CaptureAction = 'qoder' | 'scroll' | 'copy' | 'save' | 'pin' | 'translate' | 'ask' | 'ocr'
+export type CaptureAction = 'scroll' | 'copy' | 'save' | 'pin' | 'translate' | 'ask' | 'ocr'
 
 export interface Rect {
   x: number

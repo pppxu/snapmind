@@ -316,3 +316,101 @@
     width: 100%;
   }
 }
+
+.shortcut-dialog {
+  margin: auto;
+  width: min(420px, calc(100vw - 32px));
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 14px 60px #0002;
+}
+.shortcut-dialog::backdrop {
+  background: #171c2e55;
+  backdrop-filter: blur(5px);
+}
+.shortcut-dialog h2 {
+  font-size: 17px;
+  font-weight: 640;
+}
+.shortcut-dialog p {
+  margin: 8px 0 12px;
+}
+.shortcut-dialog kbd {
+  font: 550 13px system-ui;
+  color: var(--ink);
+  letter-spacing: 1px;
+}
+.shortcut-recorder {
+  width: 100%;
+  min-height: 48px;
+  border: 1px dashed var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--sub);
+}
+.shortcut-recorder:focus {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.shortcut-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.shortcut-actions .minor {
+  margin: 0 auto 0 0;
+}
+
+.switch {
+  cursor: pointer;
+}
+.switch small,
+.knowledge-source small {
+  display: block;
+  color: var(--sub);
+  font-size: 12px;
+}
+.knowledge-sources {
+  display: grid;
+  gap: 6px;
+  margin-top: 18px;
+}
+.knowledge-sources legend {
+  margin-bottom: 7px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.knowledge-source {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+  cursor: pointer;
+}
+.knowledge-source:hover {
+  border-color: var(--blue);
+}
+.knowledge-source:has(input:checked) {
+  border-color: color-mix(in srgb, var(--blue) 42%, var(--line));
+  background: color-mix(in srgb, var(--tint) 45%, var(--paper));
+}
+.knowledge-source strong {
+  font-weight: 600;
+}
+.forget-knowledge-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin-top: 16px;
+  color: var(--sub);
+  cursor: pointer;
+}

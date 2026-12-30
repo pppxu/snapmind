@@ -1,18 +1,20 @@
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { registerHistory } from './history'
-import { app, globalShortcut, ipcMain } from 'electron'
+import { app, globalShortcut, ipcMain, Menu } from 'electron'
 import { IPC } from '../shared/channels'
 import type { OverlaySubmitPayload } from '../shared/types'
 import { handleOverlaySubmit } from './actions'
 import { captureNext, restoreAfterCapture, startCapture } from './capture'
-import { DEFAULT_CAPTURE_SHORTCUT, getClientSettings, setClientSettings } from './settings'
+import { getClientSettings, setClientSettings } from './settings'
+import { DEFAULT_CAPTURE_SHORTCUT } from '../shared/shortcut'
 import {
   closeAssistant,
   closePin,
   copyPinImage,
   createMainWindow,
   focusOverlay,
+  getMainWindow,
   hasOverlays,
   hasOverlay,
   scrollRegion,
@@ -25,37 +27,52 @@ import {
 app.setPath('userData', join(app.getPath('appData'), 'SnapMind'))
 
 let captureShortcut = ''
+let shortcutRecorder: Electron.WebContents | undefined
 
 function onCaptureHotkey(): void {
+  const main = getMainWindow()
+  if (main?.isFocused() && main.webContents === shortcutRecorder) return
   void startCapture()
 }
 
-// 注册（或切换）截图快捷键；被占用/无效时恢复原快捷键并返回错误
-function applyCaptureShortcut(accelerator: string): { ok: boolean; error?: string } {
+function applyCaptureShortcut(accelerator: string, persist = false): { ok: boolean; error?: string } {
   const prev = captureShortcut
-  if (prev) globalShortcut.unregister(prev)
-  let ok = false
-  try {
-    ok = globalShortcut.register(accelerator, onCaptureHotkey)
-  } catch {
-    ok = false
-  }
-  if (ok) {
-    captureShortcut = accelerator
-    return { ok: true }
-  }
-  if (prev) {
+  const changed = accelerator !== prev
+  if (changed) {
     try {
-      globalShortcut.register(prev, onCaptureHotkey)
+      if (!globalShortcut.register(accelerator, onCaptureHotkey)) {
+        return { ok: false, error: '这个组合键已被占用，请试试其他组合' }
+      }
     } catch {
-      // 旧快捷键恢复失败时保持现状
+      return { ok: false, error: '系统无法注册这个组合键，请试试其他组合' }
     }
-    captureShortcut = prev
   }
-  return { ok: false, error: '该快捷键可能已被系统或其他应用占用，换一个组合试试' }
+  if (persist) {
+    try {
+      setClientSettings({ captureShortcut: accelerator })
+    } catch (error) {
+      if (changed) globalShortcut.unregister(accelerator)
+      console.error('[settings] 保存截图快捷键失败:', error)
+      return { ok: false, error: '无法保存快捷键，请检查应用配置目录的写入权限' }
+    }
+  }
+  if (changed && prev) globalShortcut.unregister(prev)
+  captureShortcut = accelerator
+  return { ok: true }
 }
 
 function registerIpc(): void {
+  app.on('web-contents-created', (_event, contents) => {
+    const stopRecording = () => {
+      if (shortcutRecorder === contents) {
+        shortcutRecorder = undefined
+        if (!contents.isDestroyed()) contents.setIgnoreMenuShortcuts(false)
+      }
+    }
+    contents.on('did-start-loading', stopRecording)
+    contents.once('destroyed', stopRecording)
+  })
+
   ipcMain.handle(IPC.Session, async (e) => {
     if (!e.senderFrame || e.senderFrame !== e.sender.mainFrame) throw new Error('无效的请求来源')
     return readFile(resolve('server/data/.session-3789'), 'utf8')
@@ -73,14 +90,27 @@ function registerIpc(): void {
     void startCapture()
   })
 
-  ipcMain.handle(IPC.GetShortcut, () => captureShortcut || DEFAULT_CAPTURE_SHORTCUT)
-  ipcMain.handle(IPC.SetShortcut, (_e, accelerator: unknown) => {
+  ipcMain.handle(IPC.GetShortcut, () => captureShortcut)
+  ipcMain.on(IPC.RecordShortcut, (e, active: boolean) => {
+    if (e.sender !== getMainWindow()?.webContents || e.senderFrame !== e.sender.mainFrame) return
+    shortcutRecorder = active ? e.sender : undefined
+    e.sender.setIgnoreMenuShortcuts(active)
+  })
+  ipcMain.handle(IPC.SetShortcut, (e, accelerator: unknown) => {
+    if (e.sender !== getMainWindow()?.webContents || e.senderFrame !== e.sender.mainFrame) {
+      return { ok: false, error: '请在设置窗口修改快捷键' }
+    }
     if (typeof accelerator !== 'string' || !accelerator.trim()) {
       return { ok: false, error: '无效的快捷键' }
     }
-    const res = applyCaptureShortcut(accelerator.trim())
-    if (res.ok) setClientSettings({ captureShortcut: accelerator.trim() })
-    return res
+    // Accelerator modifier order does not change the combination.
+    const parts = accelerator.trim().split('+')
+    const previous = captureShortcut.split('+')
+    const same =
+      parts.length === previous.length &&
+      parts.at(-1) === previous.at(-1) &&
+      parts.slice(0, -1).sort().join('+') === previous.slice(0, -1).sort().join('+')
+    return applyCaptureShortcut(same ? captureShortcut : accelerator.trim(), true)
   })
 
   ipcMain.on(IPC.OverlayReady, (e) => {
@@ -115,6 +145,35 @@ if (!gotLock) {
 
   void app.whenReady().then(() => {
     registerIpc()
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        {
+          label: 'SnapMind',
+          submenu: [
+            { role: 'about' },
+            { type: 'separator' },
+            {
+              label: '设置…',
+              accelerator: 'CommandOrControl+,',
+              click: () => {
+                createMainWindow()
+              },
+            },
+            { type: 'separator' },
+            { role: 'services' },
+            { type: 'separator' },
+            { role: 'hide' },
+            { role: 'hideOthers' },
+            { role: 'unhide' },
+            { type: 'separator' },
+            { role: 'quit' },
+          ],
+        },
+        { role: 'editMenu' },
+        { role: 'viewMenu' },
+        { role: 'windowMenu' },
+      ])
+    )
     createMainWindow()
 
     // 注册截图快捷键（默认 ⌥⌘A，避开 ⌘⇧A 与飞书/微信的截图快捷键冲突）；

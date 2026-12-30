@@ -22,6 +22,7 @@ const api = {
   session: (): Promise<string> => ipcRenderer.invoke(IPC.Session),
   startCapture: (): void => ipcRenderer.send(IPC.CaptureStart),
   getCaptureShortcut: (): Promise<string> => ipcRenderer.invoke(IPC.GetShortcut),
+  recordCaptureShortcut: (active: boolean): void => ipcRenderer.send(IPC.RecordShortcut, active),
   setCaptureShortcut: (accelerator: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke(IPC.SetShortcut, accelerator),
 

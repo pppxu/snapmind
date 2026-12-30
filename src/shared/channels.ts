@@ -2,6 +2,7 @@ export const IPC = {
   Session: 'server:session',
   CaptureStart: 'capture:start',
   GetShortcut: 'settings:get-shortcut',
+  RecordShortcut: 'settings:record-shortcut',
   SetShortcut: 'settings:set-shortcut',
   OverlayInit: 'overlay:init',
   OverlayReady: 'overlay:ready',

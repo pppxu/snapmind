@@ -1,5 +1,3 @@
-import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import { app, dialog, nativeImage, Notification } from 'electron'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -21,20 +19,6 @@ export async function handleOverlaySubmit(
 
   if (payload.action !== 'scroll') historyId ??= remember(payload)
   switch (payload.action) {
-    case 'qoder': {
-      await copyPngToClipboard(image.toPNG())
-      const target = ['/Applications/Qoder.app', '/Applications/Qoder IDE.app'].find((path) =>
-        existsSync(path)
-      )
-      if (!target) {
-        notify('截图已复制，请在 Qoder 对话框中粘贴')
-        break
-      }
-      execFile('/usr/bin/open', [target], (err) => {
-        notify(err ? '截图已复制，请手动打开 Qoder' : '截图已复制，在 Qoder 中按 ⌘V 粘贴后提问')
-      })
-      break
-    }
     case 'copy': {
       await copyPngToClipboard(image.toPNG())
       notify('已复制到剪贴板')

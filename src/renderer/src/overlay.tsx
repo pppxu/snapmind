@@ -20,7 +20,7 @@ import {
   IconUndo,
 } from './lib/icons'
 import { api } from './lib/api'
-import { ScanText, ShieldCheck, GalleryVerticalEnd, SquareTerminal } from 'lucide-react'
+import { ScanText, ShieldCheck, GalleryVerticalEnd } from 'lucide-react'
 import './overlay/toolbar.css'
 import './styles.css'
 
@@ -571,10 +571,6 @@ export default function Overlay(): JSX.Element {
           <ToolBtn onClick={() => confirm('translate')} title="翻译图中文字">
             <IconGlobe />
             <span>翻译</span>
-          </ToolBtn>
-          <ToolBtn onClick={() => confirm('qoder')} title="复制截图并打开 Qoder，手动粘贴提问">
-            <SquareTerminal />
-            <span>Qoder</span>
           </ToolBtn>
           <ToolBtn onClick={() => confirm('ask')} title="向 AI 提问" primary>
             <IconSpark />

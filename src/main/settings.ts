@@ -1,13 +1,11 @@
+import { DEFAULT_CAPTURE_SHORTCUT } from '../shared/shortcut'
 import { app } from 'electron'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 export interface ClientSettings {
   captureShortcut: string
 }
-
-// 默认 ⌥⌘A：⌘⇧A 与飞书 / 微信等应用的截图快捷键冲突
-export const DEFAULT_CAPTURE_SHORTCUT = 'Alt+Command+A'
 
 function settingsPath(): string {
   return join(app.getPath('userData'), 'settings.json')
@@ -30,27 +28,9 @@ export function getClientSettings(): ClientSettings {
 
 export function setClientSettings(patch: Partial<ClientSettings>): void {
   const next = { ...getClientSettings(), ...patch }
-  try {
-    const p = settingsPath()
-    mkdirSync(dirname(p), { recursive: true })
-    writeFileSync(p, JSON.stringify(next, null, 2), 'utf8')
-  } catch (err) {
-    console.error('[settings] 保存 settings.json 失败:', err)
-  }
-}
-
-const MOD_SYMBOLS: Record<string, string> = {
-  Command: '⌘',
-  CommandOrControl: '⌘',
-  Control: '⌃',
-  Alt: '⌥',
-  Shift: '⇧',
-}
-
-// accelerator → 展示用符号串，如 Alt+Command+A → ⌥⌘A
-export function prettyShortcut(accelerator: string): string {
-  return accelerator
-    .split('+')
-    .map((p) => MOD_SYMBOLS[p] ?? p)
-    .join('')
+  const path = settingsPath()
+  const temporaryPath = path + '.tmp'
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(temporaryPath, JSON.stringify(next, null, 2), 'utf8')
+  renameSync(temporaryPath, path)
 }

@@ -14,7 +14,8 @@ import {
 } from 'electron'
 import type { NativeImage } from 'electron'
 import type { OverlayInitPayload } from '../shared/types'
-import { getClientSettings, prettyShortcut } from './settings'
+import { getClientSettings } from './settings'
+import { prettyShortcut } from '../shared/shortcut'
 import { closeOverlays, createOverlayWindows, hasOverlays } from './windows'
 
 let capturing = false
