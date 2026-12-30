@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import './lib/theme'
+import { lazy, Suspense, useEffect, useRef, useState, useDeferredValue } from 'react'
 import type { JSX, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type {
@@ -9,12 +10,28 @@ import type {
   TranslateEngine,
 } from '../../shared/types'
 import { api, ApiError } from './lib/api'
-import { dragStyle, IconGlobe, IconText, IconSend, IconSpark } from './lib/icons'
+import { dragStyle } from './lib/icons'
+import {
+  ArrowUp,
+  Square,
+  ScanText,
+  Languages,
+  Sparkles,
+  Copy,
+  Pin,
+  Check,
+  ShieldCheck,
+  BookOpen,
+  LoaderCircle,
+} from 'lucide-react'
+import { PromptActions, Screenshot } from './AssistantTools'
 import { defaultPrompts } from '../../shared/providers'
 import { exportImage, translatedImage } from './lib/image'
 import { ModelPicker, AnswerFooter, defaultSelection } from './ModelPicker'
 import { ScrollView } from './ScrollView'
 import './styles.css'
+import './assistant.css'
+const AnswerMarkdown = lazy(() => import('./AnswerMarkdown'))
 
 function Header({
   title,
@@ -26,9 +43,9 @@ function Header({
   children?: ReactNode
 }): JSX.Element {
   return (
-    <div className="flex h-11 shrink-0 items-center gap-2 pr-3 pl-20" style={dragStyle()}>
-      <span className="text-blue-400">{icon}</span>
-      <span className="shrink-0 text-sm font-medium text-white/90">{title}</span>
+    <div className="assistant-head" style={dragStyle()}>
+      <span className="title-icon">{icon}</span>
+      <span className="title-name">{title}</span>
       {children}
     </div>
   )
@@ -47,26 +64,27 @@ function OcrView({ init }: { init: AssistantInitPayload }) {
       .catch((e) => setStatus(e.message))
   }, [init.image])
   return (
-    <div className="flex flex-col h-full">
-      <Header title="提取文字" icon={<IconText />} />
+    <div className="assistant reveal">
+      <Header title="提取文字" icon={<ScanText size={17} />} />
       <div className="flex flex-col flex-1 min-h-0 gap-4 px-4 pb-4">
-        <img src={init.image} className="max-h-48 object-contain bg-black rounded-xl" alt="截图" />
+        <Screenshot image={init.image} className="source-shot" />
         <textarea
           spellCheck={false}
-          className="flex-1 min-h-0 resize-none rounded-xl bg-white/5 border border-white/10 p-4 text-sm leading-6 outline-blue-500"
+          className="ocr-editor"
+          aria-label="识别文字"
           value={text}
           onChange={(e) => {
             setText(e.target.value)
             setStatus('已编辑')
           }}
         />
-        <div className="flex justify-between items-center text-xs text-white/60">
+        <div className="flex justify-between items-center text-xs muted">
           <span>
             {status} · {text.length} 字符
           </span>
           <button
             disabled={!text}
-            className="bg-blue-500 disabled:opacity-40 text-white px-4 py-2 rounded-lg"
+            className="primary"
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(text)
@@ -76,6 +94,7 @@ function OcrView({ init }: { init: AssistantInitPayload }) {
               }
             }}
           >
+            <Copy size={14} />
             复制文字
           </button>
         </div>
@@ -156,38 +175,26 @@ function TranslateView({ init }: { init: AssistantInitPayload }): JSX.Element {
   }
 
   return (
-    <div className="flex h-full flex-col bg-[#0f1115]">
-      <Header title="截图翻译" icon={<IconGlobe />} />
-      <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
-        <div className="flex shrink-0 items-center justify-between">
-          <div className="flex rounded-lg bg-white/10 p-0.5 text-xs">
-            <button
-              onClick={() => switchEngine('ai')}
-              className={`rounded-md px-2.5 py-1 transition-colors ${
-                engine === 'ai' ? 'bg-blue-500 text-white' : 'text-white/60 hover:text-white'
-              }`}
-            >
-              AI 模型
-            </button>
-            <button
-              onClick={() => switchEngine('local')}
-              className={`rounded-md px-2.5 py-1 transition-colors ${
-                engine === 'local' ? 'bg-blue-500 text-white' : 'text-white/60 hover:text-white'
-              }`}
-            >
-              本地离线
-            </button>
-          </div>
-          <span className="text-[11px] text-white/50">
-            {engine === 'local' ? '仅在本机处理' : overlay ? '提交识别文字' : '提交截图'}
+    <div className="assistant reveal">
+      <Header title="截图翻译" icon={<Languages size={18} />}>
+        <div className="segmented engine">
+          <button aria-pressed={engine === 'local'} onClick={() => switchEngine('local')}>
+            本地离线
+          </button>
+          <button aria-pressed={engine === 'ai'} onClick={() => switchEngine('ai')}>
+            AI 模型
+          </button>
+        </div>
+      </Header>
+      <div className="translate-view">
+        <div className="translate-options">
+          <span>
+            <ShieldCheck size={14} />
+            {engine === 'local' ? '仅在本机处理' : overlay ? '向模型提交识别文字' : '向模型提交截图'}
           </span>
-          <label
-            title="按识别位置逐行重译，AI 模式只提交文字"
-            className="flex items-center gap-2 text-xs text-white/75"
-          >
+          <label>
             <input
               type="checkbox"
-              className="accent-blue-500"
               checked={overlay}
               onChange={(e) => {
                 localStorage.setItem('snapmind.place', e.target.checked ? 'yes' : 'no')
@@ -198,71 +205,90 @@ function TranslateView({ init }: { init: AssistantInitPayload }): JSX.Element {
             原位翻译
           </label>
         </div>
-        <div className="flex max-h-44 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-black">
-          <img src={preview || init.image} alt="截图" className="max-h-44 max-w-full object-contain" />
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-white/10 bg-white/[0.03] p-4">
-          {status === 'loading' && <p className="text-sm text-white/50">正在识别并翻译…</p>}
-          {status === 'error' && (
-            <div className="space-y-3">
-              <button
-                className="text-xs text-blue-300"
-                onClick={() => exportImage(init, init.image, 'ocr')}
-              >
+        <Screenshot image={preview || init.image} className="source-shot" />
+        {status === 'loading' && (
+          <div className="state">
+            <LoaderCircle className="animate-spin" size={20} />
+            正在识别并翻译…
+          </div>
+        )}
+        {status === 'error' && (
+          <div className="state">
+            <p className="danger">{error}</p>
+            <div className="flex gap-2">
+              <button className="secondary" onClick={() => exportImage(init, init.image, 'ocr')}>
                 仅提取原文
               </button>
-              <p className="text-sm leading-6 text-red-400">{error}</p>
-              <button
-                onClick={() => void run(engine)}
-                className="rounded-lg bg-white/10 px-3 py-1.5 text-xs text-white/80 hover:bg-white/15"
-              >
+              <button className="primary" onClick={() => void run(engine)}>
                 重试
               </button>
             </div>
-          )}
-          {status === 'done' && (
-            <div className="space-y-3">
-              {sourceText && (
-                <div>
-                  <p className="mb-1 text-[11px] text-white/40">识别原文（系统 OCR）</p>
-                  <p className="text-xs leading-5 whitespace-pre-wrap text-white/50">{sourceText}</p>
-                </div>
-              )}
-              <div>
-                {sourceText && <p className="mb-1 text-[11px] text-white/40">译文</p>}
-                <p className="text-[15px] leading-7 whitespace-pre-wrap text-white/90">{result}</p>
-              </div>
-            </div>
-          )}
-        </div>
-        {status === 'done' && (
-          <div className="flex justify-end gap-2 text-xs">
-            {preview && (
-              <>
-                <button
-                  className="rounded-lg bg-white/10 px-3 py-1.5"
-                  onClick={() => exportImage(init, preview, 'pin')}
-                >
-                  贴回原位
-                </button>
-                <button
-                  className="rounded-lg bg-white/10 px-3 py-1.5"
-                  onClick={() => exportImage(init, preview, 'copy')}
-                >
-                  复制译图
-                </button>
-              </>
-            )}
-            <button
-              onClick={() => void copy()}
-              className="rounded-lg bg-blue-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-400"
-            >
-              {copied ? '已复制' : '复制译文'}
-            </button>
           </div>
+        )}
+        {status === 'done' && (
+          <>
+            <div className="translation-results reveal">
+              {sourceText && (
+                <article>
+                  <h2>识别原文</h2>
+                  <p>{sourceText}</p>
+                </article>
+              )}
+              <article>
+                <h2>译文</h2>
+                <p>{result}</p>
+              </article>
+            </div>
+            <div className="translate-actions">
+              {preview && (
+                <>
+                  <button className="secondary" onClick={() => exportImage(init, preview, 'pin')}>
+                    <Pin size={14} />
+                    贴回原位
+                  </button>
+                  <button className="secondary" onClick={() => exportImage(init, preview, 'copy')}>
+                    复制译图
+                  </button>
+                </>
+              )}
+              <button onClick={() => void copy()} className="primary">
+                {copied ? <Check size={14} /> : <Copy size={14} />}
+                {copied ? '已复制' : '复制译文'}
+              </button>
+            </div>
+          </>
         )}
       </div>
     </div>
+  )
+}
+
+function Answer({ message, streaming = false }: { message: ChatTurn; streaming?: boolean }) {
+  return (
+    <article className="answer reveal">
+      <Suspense fallback={<div className="whitespace-pre-wrap">{message.content}</div>}>
+        <AnswerMarkdown text={message.content} streaming={streaming} />
+      </Suspense>
+      {message.warning && <p className="warning">{message.warning}</p>}
+      {!!message.sources?.length && (
+        <details className="citations">
+          <summary>
+            <BookOpen size={14} />
+            知识库引用 · {message.sources.length}
+          </summary>
+          {message.sources.map((src, i) => (
+            <section key={i}>
+              <strong>
+                [{i + 1}] {src.title}
+              </strong>
+              <p>{src.snippet}</p>
+              <small>{src.source}</small>
+            </section>
+          ))}
+        </details>
+      )}
+      {!streaming && <AnswerFooter message={message} />}
+    </article>
   )
 }
 
@@ -274,6 +300,9 @@ function AskView({ init }: { init: AssistantInitPayload }): JSX.Element {
   const active = override ?? (view && defaultSelection(view))
   const suggestions = view?.prompts ?? defaultPrompts
   const [draft, setDraft] = useState('')
+  const visibleDraft = useDeferredValue(draft)
+  const follow = useRef(true)
+  const composer = useRef<HTMLTextAreaElement>(null)
   const controller = useRef<AbortController | null>(null)
   useEffect(() => {
     let current = true
@@ -307,17 +336,38 @@ function AskView({ init }: { init: AssistantInitPayload }): JSX.Element {
   const [error, setError] = useState('')
   const listRef = useRef<HTMLDivElement | null>(null)
 
+  const thread = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = listRef.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [messages, busy, draft])
+    if (!el || !thread.current) return
+    // The image and lazy Markdown renderer can change height after the message arrives.
+    const scrollToLatest = () => {
+      if (follow.current) el.scrollTop = el.scrollHeight
+    }
+    scrollToLatest()
+    const observer = new ResizeObserver(scrollToLatest)
+    observer.observe(thread.current)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!busy) composer.current?.focus()
+  }, [busy])
+  useEffect(() => {
+    const el = composer.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = el.scrollHeight + 'px'
+  }, [input])
 
   const send = async (text?: string): Promise<void> => {
     const q = (text ?? input).trim()
     if (!q || busy || !active || configError) return
+    follow.current = true
     const history: ChatTurn[] = messages.map((m) => ({ role: m.role, content: m.content }))
     setMessages((prev) => [...prev, { role: 'user', content: q }])
-    setInput('')
+    if (text === undefined) setInput('')
     setError('')
     setBusy(true)
     const request = new AbortController()
@@ -344,7 +394,7 @@ function AskView({ init }: { init: AssistantInitPayload }): JSX.Element {
       if (init.historyId) window.api.updateHistory(init.historyId, next)
     } catch (err) {
       setMessages(messages)
-      setInput(q)
+      if (text === undefined || !input) setInput(q)
       setError(
         request.signal.aborted
           ? '已停止生成'
@@ -367,8 +417,8 @@ function AskView({ init }: { init: AssistantInitPayload }): JSX.Element {
   }
 
   return (
-    <div className="flex h-full flex-col bg-[#0f1115]">
-      <Header title="AI 问答" icon={<IconSpark />}>
+    <div className="assistant reveal">
+      <Header title="SnapMind" icon={<Sparkles size={16} />}>
         {view && active ? (
           <ModelPicker
             view={view}
@@ -381,98 +431,82 @@ function AskView({ init }: { init: AssistantInitPayload }): JSX.Element {
             }}
           />
         ) : (
-          <span className="ml-auto text-xs text-white/50">
-            {configError ? '服务未连接' : '读取配置中…'}
-          </span>
+          <span className="ml-auto text-xs muted">{configError ? '服务未连接' : '读取配置中…'}</span>
         )}
       </Header>
       {configError && (
-        <div role="alert" className="mx-4 mb-2 text-xs text-amber-300">
+        <div role="alert" className="warning">
           {configError}
         </div>
       )}
-      <div className="px-4">
-        <div className="flex max-h-32 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-black">
-          <img src={init.image} alt="截图" className="max-h-32 w-auto object-contain" />
+      <div
+        ref={listRef}
+        className="chat-scroll"
+        onScroll={(e) => {
+          const el = e.currentTarget
+          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 52
+        }}
+      >
+        <div ref={thread} className={'thread' + (!messages.length ? ' fresh' : '')}>
+          <Screenshot image={init.image} className="attachment" />
+          {!messages.length && (
+            <div className="intro">
+              <h1>想了解截图里的什么？</h1>
+              <p>选择快捷指令或输入问题，发送时会附上截图。</p>
+            </div>
+          )}
+          {messages.map((m, i) =>
+            m.role === 'user' ? (
+              <div key={i} className="question reveal">
+                {m.content}
+              </div>
+            ) : (
+              <Answer key={i} message={m} />
+            )
+          )}
+          {busy &&
+            (visibleDraft ? (
+              <Answer message={{ content: visibleDraft, role: 'assistant' }} streaming />
+            ) : (
+              <p className="thinking">
+                <Sparkles size={15} />
+                正在分析截图<span>···</span>
+              </p>
+            ))}
+          {error && (
+            <p role="alert" className="warning">
+              {error}
+            </p>
+          )}
         </div>
       </div>
-      <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
-        {messages.length === 0 && !busy && (
-          <div className="pt-2">
-            <p className="text-xs text-white/55">发送时会将截图提交给当前模型</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {suggestions.map((s, i) => (
-                <button
-                  key={i}
-                  disabled={!active || !!configError}
-                  onClick={() => void send(s)}
-                  className="rounded-full border border-white/15 px-3 py-1 text-xs text-white/70 hover:bg-white/10"
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-        {messages.map((m, i) => (
-          <div key={i} className={m.role === 'user' ? 'flex justify-end' : 'flex justify-start'}>
-            <div
-              className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-6 whitespace-pre-wrap ${
-                m.role === 'user' ? 'bg-blue-500 text-white' : 'bg-white/10 text-white/90'
-              }`}
-            >
-              <div className="break-words [overflow-wrap:anywhere]">{m.content}</div>
-              {m.warning && <p className="text-amber-300 text-xs">{m.warning}</p>}
-              {m.sources && m.sources.length > 0 && (
-                <div className="mt-2 space-y-1.5 border-t border-white/10 pt-2">
-                  <p className="text-[11px] text-white/40">知识库引用</p>
-                  {m.sources.map((src, j) => (
-                    <div
-                      key={j}
-                      className="rounded-lg bg-black/30 p-2 text-[11px] leading-5 text-white/60"
-                    >
-                      <span className="text-blue-300">
-                        [{j + 1}] {src.title}
-                      </span>
-                      <p className="line-clamp-2">{src.snippet}</p>
-                      <p className="text-white/35">{src.source}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {m.role === 'assistant' && <AnswerFooter message={m} />}
-            </div>
-          </div>
-        ))}
-        {busy && (
-          <p className="rounded-xl bg-white/5 p-3 text-sm leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">
-            {draft || '正在分析截图…'}
-          </p>
-        )}
-        {error && (
-          <div className="rounded-xl bg-red-500/10 px-3 py-2 text-xs leading-5 text-red-300">
-            {error}
-          </div>
-        )}
-      </div>
-      <div className="shrink-0 border-t border-white/10 p-3">
-        <div className="flex items-end gap-2">
+      <div className="chat-bottom">
+        <PromptActions
+          prompts={suggestions}
+          disabled={busy || !active || !!configError}
+          send={(text) => void send(text)}
+        />
+        <div className="composer">
+          {messages.length > 0 && <Screenshot image={init.image} className="tiny-shot" />}
           <textarea
+            ref={composer}
             disabled={busy}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={onInputKey}
             rows={1}
-            placeholder="输入问题，Enter 发送（Shift+Enter 换行）"
-            className="max-h-24 min-h-[38px] flex-1 resize-none rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/30 outline-none focus:border-blue-500/60"
+            aria-label="输入问题"
+            placeholder={
+              busy ? '正在生成回答…' : messages.length ? '继续追问这张截图…' : '输入问题，按回车发送…'
+            }
           />
           <button
-            title={busy ? '停止生成' : '发送'}
+            className="send"
+            title={busy ? '停止生成' : '发送 (Enter)'}
             onClick={() => (busy ? controller.current?.abort() : void send())}
             disabled={!busy && (!active || !!configError || !input.trim())}
-            className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl bg-blue-500 text-white hover:bg-blue-400 disabled:opacity-40"
           >
-            {busy ? <span className="h-3 w-3 bg-white rounded-sm" /> : <IconSend size={16} />}
+            {busy ? <Square size={12} fill="currentColor" /> : <ArrowUp size={18} />}
           </button>
         </div>
       </div>
@@ -494,7 +528,7 @@ function Assistant(): JSX.Element {
     return off
   }, [])
 
-  if (!init) return <div className="h-screen bg-[#0f1115]" />
+  if (!init) return <div className="state">正在加载截图…</div>
   if (init.mode === 'ocr') return <OcrView key={sessionSeq} init={init} />
   if (init.mode === 'scroll') return <ScrollView key={sessionSeq} init={init} />
   return init.mode === 'translate' ? (

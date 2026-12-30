@@ -64,27 +64,27 @@ export function ScrollView({ init }: { init: AssistantInitPayload }) {
   }
   return (
     <div className="flex h-full flex-col text-xs px-4 pb-4 gap-3">
-      <div style={dragStyle()} className="pl-16 pt-3 font-medium">
+      <div style={dragStyle()} className="pl-20 pt-3 font-medium">
         滚动截图 · {frames.length} 屏
       </div>
-      <p className="text-white/65 leading-5">
+      <p className="muted leading-5">
         将此窗口拖到一旁。向下滚动约半屏，停稳后点「追加」。请避开固定页眉。
       </p>
       <img
-        className="object-contain flex-1 min-h-0 rounded-lg bg-black"
+        className="object-contain flex-1 min-h-0 rounded-lg bg-[var(--panel)]"
         src={frames.at(-1)!.image}
         alt="最后一屏"
       />
-      {error && <p className="text-amber-300">{error}</p>}
+      {error && <p className="text-[var(--warning)]">{error}</p>}
       <fieldset
         disabled={busy}
         className="flex gap-2 [&>button]:rounded-lg [&>button]:px-3 [&>button]:py-2 [&>button:disabled]:opacity-40"
       >
-        <button className="bg-blue-500" onClick={add}>
+        <button className="primary" onClick={add}>
           {busy ? '处理中' : '追加'}
         </button>
         <button
-          className="bg-white/10"
+          className="secondary"
           disabled={frames.length < 2}
           onClick={() => {
             setFrames(frames.slice(0, -1))
@@ -93,10 +93,10 @@ export function ScrollView({ init }: { init: AssistantInitPayload }) {
         >
           撤销
         </button>
-        <button className="bg-white/10 ml-auto" onClick={() => finish('copy')}>
+        <button className="secondary ml-auto" onClick={() => finish('copy')}>
           复制
         </button>
-        <button className="bg-white/10" onClick={() => finish('save')}>
+        <button className="secondary" onClick={() => finish('save')}>
           保存
         </button>
       </fieldset>

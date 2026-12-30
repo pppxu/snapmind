@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChatTurn, ConfigView, ModelSelection } from '../../shared/types'
 import { providerIds, providers, type Provider } from '../../shared/providers'
+import { Copy, Check } from 'lucide-react'
 import { noDragStyle } from './lib/icons'
 
 function label(provider: Provider, host: string): string {
@@ -96,7 +97,7 @@ export function ModelPicker({ view, active, busy, messages, onSelect }: PickerPr
           setOpen(!open)
         }}
         title={host + ' · ' + active.model + ' · ' + state}
-        className="flex h-7 w-full min-w-0 items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-2.5 text-xs text-white/85 hover:bg-white/10"
+        className="model-button"
       >
         <span
           className={
@@ -121,13 +122,13 @@ export function ModelPicker({ view, active, busy, messages, onSelect }: PickerPr
         <div
           role="dialog"
           aria-label="切换当前对话模型"
-          className="absolute top-9 right-0 z-30 max-h-[calc(100vh-60px)] w-[328px] overflow-auto rounded-xl border border-white/15 bg-[#1c2029] p-3 text-xs shadow-2xl shadow-black/60"
+          className="absolute top-9 right-0 z-30 max-h-[calc(100vh-60px)] w-[328px] overflow-auto rounded-xl model-menu p-3 text-xs reveal"
         >
-          <div className="flex items-center justify-between mb-2 text-white/60">
+          <div className="flex items-center justify-between mb-2 text-[var(--sub)]">
             <span>选择服务 · 仅本次对话</span>
             <button
               type="button"
-              className="text-blue-300"
+              className="text-[var(--blue)]"
               onClick={() => apply(defaultSelection(view))}
             >
               恢复默认
@@ -143,7 +144,7 @@ export function ModelPicker({ view, active, busy, messages, onSelect }: PickerPr
                 onClick={() => setChoice(s)}
                 className={
                   'mb-1 flex w-full items-center gap-2 rounded-lg p-2 text-left ' +
-                  (selected ? 'bg-blue-500/15 text-blue-200' : 'hover:bg-white/5')
+                  (selected ? 'bg-[var(--tint)] text-[var(--blue)]' : 'hover:bg-[var(--soft)]')
                 }
               >
                 <span className="min-w-0 flex-1">
@@ -151,16 +152,16 @@ export function ModelPicker({ view, active, busy, messages, onSelect }: PickerPr
                     {label(s.provider, hostOf(s.baseURL))} · {s.model}
                     {same(s) ? '（默认）' : ''}
                   </span>
-                  <span className="mt-0.5 block truncate text-[11px] text-white/50">
+                  <span className="mt-0.5 block truncate text-[11px] text-[var(--sub)]">
                     {hostOf(s.baseURL)}
                   </span>
                 </span>
-                {selected && <span className="text-blue-300">✓</span>}
+                {selected && <span className="text-[var(--blue)]">✓</span>}
               </button>
             )
           })}
           <form
-            className="mt-3 border-t border-white/10 pt-3"
+            className="mt-3 border-t border-[var(--line)] pt-3"
             onSubmit={(e) => {
               e.preventDefault()
               if (choice.model.trim()) apply({ ...choice, model: choice.model.trim() })
@@ -174,7 +175,7 @@ export function ModelPicker({ view, active, busy, messages, onSelect }: PickerPr
                 autoComplete="off"
                 maxLength={200}
                 onChange={(e) => setChoice({ ...choice, model: e.target.value })}
-                className="mt-1.5 w-full rounded-lg border border-white/15 bg-black/20 px-2.5 py-2 font-mono text-[13px] outline-blue-500"
+                className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-2 font-mono text-[13px] outline-blue-500"
               />
             </label>
             {!!recent.size && (
@@ -187,18 +188,22 @@ export function ModelPicker({ view, active, busy, messages, onSelect }: PickerPr
                       key={model}
                       type="button"
                       onClick={() => setChoice({ ...choice, model })}
-                      className="max-w-full truncate rounded bg-white/5 px-2 py-1 text-white/65 hover:text-white"
+                      className="max-w-full truncate rounded bg-[var(--soft)] px-2 py-1 text-[var(--sub)] hover:text-[var(--ink)]"
                     >
                       {model}
                     </button>
                   ))}
               </div>
             )}
-            <p className="mt-2 text-[11px] leading-5 text-white/55">
+            <p className="mt-2 text-[11px] leading-5 text-[var(--sub)]">
               请输入该服务支持的视觉模型 ID。下次提问会将截图和对话记录发给所选服务。
             </p>
             <div className="mt-2 flex justify-end gap-2">
-              <button type="button" className="px-3 py-1.5 text-white/70" onClick={() => setOpen(false)}>
+              <button
+                type="button"
+                className="px-3 py-1.5 text-[var(--sub)]"
+                onClick={() => setOpen(false)}
+              >
                 取消
               </button>
               <button
@@ -234,7 +239,7 @@ export function AnswerFooter({ message }: { message: ChatTurn }) {
     window.setTimeout(() => setCopied(false), 1500)
   }
   return (
-    <div className="mt-2 text-[11px] leading-5 text-white/55 whitespace-normal">
+    <div className="mt-2 text-[11px] leading-5 text-[var(--sub)] whitespace-normal">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {s && (
           <button
@@ -242,11 +247,9 @@ export function AnswerFooter({ message }: { message: ChatTurn }) {
             aria-expanded={expanded}
             title="查看本轮模型和用量详情"
             onClick={() => setExpanded(!expanded)}
-            className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-left hover:text-white/90"
+            className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-left hover:text-[var(--ink)]"
           >
-            <span className="max-w-full truncate text-blue-200">
-              {s.reportedModel || s.requestedModel}
-            </span>
+            <span className="max-w-full truncate">{s.reportedModel || s.requestedModel}</span>
             <span>· {duration(s.elapsedMs)}</span>
             <span>
               ·{' '}
@@ -259,14 +262,15 @@ export function AnswerFooter({ message }: { message: ChatTurn }) {
             <span aria-hidden="true">{expanded ? '⌃' : '⌄'}</span>
           </button>
         )}
-        <button onClick={copy} className="ml-auto text-blue-300 hover:text-blue-200">
+        <button onClick={copy} className="inline-flex items-center gap-1 hover:text-[var(--blue)]">
+          {copied ? <Check size={12} /> : <Copy size={12} />}
           {copied ? '已复制' : '复制回答'}
         </button>
       </div>
       {s && expanded && (
         <dl
           ref={details}
-          className="scroll-mb-3 mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 rounded-lg bg-black/20 px-2.5 py-2 [overflow-wrap:anywhere] [&>dd]:text-white/85"
+          className="scroll-mb-3 mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 rounded-lg bg-[var(--panel)] px-2.5 py-2 [overflow-wrap:anywhere] [&>dd]:text-[var(--ink)]"
         >
           <dt>服务</dt>
           <dd>

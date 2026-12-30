@@ -1,25 +1,186 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#fff, #202126);
+  --panel: light-dark(#f6f7f9, #191a1f);
+  --sidebar: light-dark(#edf0f5, #24262d);
+  --ink: light-dark(#1e222b, #f1f2f5);
+  --sub: light-dark(#636b79, #b0b5c0);
+  --soft: light-dark(#f1f3f6, #2d2f36);
+  --raised: light-dark(#fff, #363840);
+  --line: light-dark(#dfe3e9, #3e404a);
+  --hover: light-dark(#182e5110, #ffffff12);
+  --blue: light-dark(#0069d9, #82baff);
+  --tint: light-dark(#e4f0ff, #263b58);
+  --action: light-dark(#0875ee, #1677eb);
+  --ok: light-dark(#18774b, #6ad29a);
+  --danger: light-dark(#b33127, #ff9086);
+  --warning: light-dark(#955b12, #fdc67e);
+  --elevation: 0 1px 3px #152a4510, 0 3px 12px #152a4508;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
 html,
 body,
 #root {
   height: 100%;
 }
-
 body {
   margin: 0;
   overflow: hidden;
-  background: #0f1115;
-  color: #e5e7eb;
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    14px/1.55 -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'Helvetica Neue',
+    sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-
+button {
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    transform 0.12s;
+  user-select: none;
+}
+button:active:not(:disabled) {
+  transform: scale(0.975);
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+input,
+select,
+textarea {
+  accent-color: var(--action);
+}
+::placeholder {
+  color: var(--sub);
+  opacity: 0.83;
+}
+::selection {
+  background: color-mix(in srgb, var(--blue) 25%, transparent);
+}
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 4px;
+  background: color-mix(in srgb, var(--sub) 34%, transparent);
+  border-radius: 9px;
+}
+.lucide {
+  stroke-width: 1.8;
+  flex-shrink: 0;
+}
+.muted {
+  color: var(--sub);
+}
+.danger {
+  color: var(--danger);
+}
+.primary,
+.secondary {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  border-radius: 9px;
+  padding: 7px 14px;
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.primary {
+  color: white;
+  background: var(--action);
+  box-shadow:
+    inset 0 1px #ffffff22,
+    0 1px 2px #06419d1a;
+}
+.primary:hover:not(:disabled) {
+  background: #0869da;
+}
+.secondary {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    var(--elevation);
+}
+.secondary:hover:not(:disabled) {
+  background: var(--soft);
+}
+.segmented {
+  display: flex;
+  gap: 2px;
+  background: var(--hover);
+  padding: 3px;
+  border-radius: 10px;
+}
+.segmented button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  flex: 1;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--sub);
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.segmented button:hover {
+  color: var(--ink);
+}
+.segmented button[aria-pressed='true'] {
+  background: var(--raised);
+  box-shadow: 0 1px 4px #141c3021;
+  color: var(--ink);
+  font-weight: 550;
+}
+.glass {
+  border: 1px solid light-dark(#ffffffb8, #ffffff26);
+  background: color-mix(in srgb, var(--paper) 84%, transparent);
+  backdrop-filter: blur(24px) saturate(165%);
+  box-shadow:
+    0 6px 28px #11172b26,
+    0 1px 5px #1217271f;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.reveal {
+  animation: appear 0.18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }

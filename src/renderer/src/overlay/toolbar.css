@@ -1,0 +1,86 @@
+.capture-bar {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 6px;
+  gap: 2px;
+  border-radius: 15px;
+  cursor: default;
+}
+.capture-bar button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 8px;
+  height: 33px;
+  min-width: 32px;
+  border-radius: 9px;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.capture-bar button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.capture-bar button svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.85;
+}
+.capture-bar button[aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--tint);
+}
+.capture-bar .tool-primary {
+  background: var(--action);
+  color: white;
+  font-weight: 550;
+  padding: 0 12px;
+  margin-left: 3px;
+}
+.capture-bar .tool-primary:hover:not(:disabled) {
+  background: #0565d2;
+}
+.tool-divider {
+  margin: 0 3px;
+  width: 1px;
+  height: 18px;
+  background: color-mix(in srgb, var(--sub) 26%, transparent);
+}
+.tool-hint {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 7px);
+  font-size: 12px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  max-width: 100%;
+}
+.capture-bar[data-hint='bottom'] .tool-hint {
+  top: calc(100% + 7px);
+  bottom: auto;
+}
+@media (max-width: 770px) {
+  .capture-bar button:not(.tool-primary) span {
+    display: none;
+  }
+  .capture-bar button {
+    padding: 0 6px;
+    min-width: 29px;
+  }
+}
+@media (max-width: 550px) {
+  .capture-bar {
+    justify-content: center;
+    width: min(360px, calc(100vw - 16px));
+  }
+  .capture-bar .tool-divider {
+    display: none;
+  }
+}

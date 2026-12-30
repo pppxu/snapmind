@@ -1,3 +1,4 @@
+import './lib/theme'
 import { useEffect, useState } from 'react'
 import type { CSSProperties, JSX } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -19,24 +20,22 @@ function Pin(): JSX.Element {
       className="group relative h-screen w-screen overflow-hidden"
       style={{ WebkitAppRegion: 'drag' } as CSSProperties}
     >
-      {init && (
-        <img src={init.image} alt="" draggable={false} className="h-full w-full select-none" />
-      )}
+      {init && <img src={init.image} alt="" draggable={false} className="h-full w-full select-none" />}
       <div
-        className="absolute top-1.5 right-1.5 hidden items-center gap-1 group-hover:flex"
+        className="glass absolute top-1.5 right-1.5 hidden items-center gap-1 rounded-xl p-1 group-hover:flex"
         style={noDragStyle()}
       >
         <button
           onClick={() => init && window.api.pinCopy(init.image)}
           title="复制图片"
-          className="flex h-6 w-6 items-center justify-center rounded-md bg-black/60 text-white/90 hover:bg-black/85"
+          className="flex h-6 w-6 items-center justify-center rounded-lg hover:bg-[var(--hover)]"
         >
           <IconCopy size={13} />
         </button>
         <button
           onClick={() => window.api.pinClose()}
           title="关闭贴图"
-          className="flex h-6 w-6 items-center justify-center rounded-md bg-black/60 text-white/90 hover:bg-red-500"
+          className="flex h-6 w-6 items-center justify-center rounded-lg hover:bg-red-500 hover:text-white"
         >
           <IconClose size={13} />
         </button>

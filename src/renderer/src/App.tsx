@@ -2,7 +2,23 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { ConfigUpdate, ConfigView, RecentItem } from '../../shared/types'
 import { defaultPrompts, languages, providerIds, providers, type Provider } from '../../shared/providers'
 import { api } from './lib/api'
-import { dragStyle, IconGlobe, IconSpark, IconText, IconUndo } from './lib/icons'
+import { dragStyle } from './lib/icons'
+import {
+  Bot,
+  Languages,
+  LibraryBig,
+  History as HistoryIcon,
+  Scan,
+  Keyboard,
+  Sun,
+  Moon,
+  Monitor,
+  ShieldCheck,
+  ImagePlus,
+  Activity,
+  Check,
+} from 'lucide-react'
+import { currentTheme, setTheme } from './lib/theme'
 import { acceleratorFromEvent, prettyShortcut } from './lib/shortcut'
 import './settings.css'
 
@@ -41,7 +57,12 @@ function History({ shortcut }: { shortcut: string }) {
         </button>
       </div>
       <p>最多保留 20 张，仅存于内存，退出应用后清空。</p>
-      {!items.length && <div className="empty">还没有截图，按 {prettyShortcut(shortcut)} 开始框选</div>}
+      {!items.length && (
+        <div className="empty">
+          <ImagePlus size={32} />
+          还没有截图，按 {prettyShortcut(shortcut)} 开始框选
+        </div>
+      )}
       {items.map((item) => (
         <div className="recent" key={item.id}>
           <img src={item.thumb} alt="截图缩略图" />
@@ -65,11 +86,47 @@ function History({ shortcut }: { shortcut: string }) {
 }
 
 const tabs = ['模型服务', '翻译与指令', '知识库', '最近截图']
-const icons = [IconSpark, IconGlobe, IconText, IconUndo]
+const icons = [Bot, Languages, LibraryBig, HistoryIcon]
+function Appearance() {
+  const [choice, choose] = useState(currentTheme)
+  return (
+    <div className="appearance">
+      <div className="nav-title">外观</div>
+      <div className="segmented" role="group" aria-label="外观">
+        {(
+          [
+            ['light', '浅色', Sun],
+            ['dark', '深色', Moon],
+            ['system', '跟随系统', Monitor],
+          ] as const
+        ).map(([id, title, Icon]) => (
+          <button
+            key={id}
+            aria-pressed={choice === id}
+            aria-label={title}
+            title={title}
+            onClick={() => {
+              setTheme(id)
+              choose(id)
+            }}
+          >
+            <Icon size={15} />
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
 function Brand() {
   return (
     <svg width="29" height="29" viewBox="0 0 32 32" fill="none">
-      <rect width="32" height="32" rx="9" fill="#4775ed" />
+      <defs>
+        <linearGradient id="snap-logo" x1="0%" y1="0%" x2="85%" y2="100%">
+          <stop stopColor="#5cbcff" />
+          <stop offset="1" stopColor="#195ae5" />
+        </linearGradient>
+      </defs>
+      <rect width="32" height="32" rx="9" fill="url(#snap-logo)" />
       <path
         stroke="white"
         strokeLinecap="round"
@@ -210,20 +267,22 @@ export default function App() {
         <div className="brand" style={dragStyle()}>
           <Brand /> SnapMind
         </div>
-        <button className="primary capture" onClick={() => window.api.startCapture()}>
+        <button className="capture" onClick={() => window.api.startCapture()}>
+          <Scan size={16} />
           开始截图 <kbd>{prettyShortcut(shortcut)}</kbd>
         </button>
         <button
-          className="minor"
+          className="shortcut"
           onClick={() => {
             setShortcutNote('')
             setRecording(!recording)
           }}
         >
-          {recording ? '请按下新快捷键…（Esc 取消）' : '修改截图快捷键'}
+          <Keyboard size={14} />
+          {recording ? '按组合键 · Esc 取消' : '修改快捷键'}
         </button>
         {shortcutNote && (
-          <div className="hint" style={{ color: '#f87171' }}>
+          <div className="hint" style={{ color: 'var(--danger)' }}>
             {shortcutNote}
           </div>
         )}
@@ -240,11 +299,14 @@ export default function App() {
                 if (form) setError('')
               }}
             >
-              <Icon size={17} />
+              <span className="nav-icon">
+                <Icon size={15} />
+              </span>
               {name}
             </button>
           )
         })}
+        <Appearance />
         <div className="connection">
           <i className={saved ? 'online' : ''} />
           {saved ? '本地服务已连接' : '等待本地服务'}
@@ -253,7 +315,7 @@ export default function App() {
       </aside>
       <main>
         <div className="h-8 shrink-0" style={dragStyle()} />
-        <section>
+        <section key={tab} className="reveal">
           {tab === 3 ? (
             <History shortcut={shortcut} />
           ) : !form || !k ? (
@@ -264,51 +326,53 @@ export default function App() {
                 <>
                   <h1>模型服务</h1>
                   <p>为截图问答和 AI 翻译选择支持图片输入的模型。</p>
-                  <div className="options">
+                  <div className="segmented options" aria-label="服务商">
                     {providerIds.map((id) => (
                       <button key={id} aria-pressed={id === form.provider} onClick={() => choose(id)}>
                         {providers[id].name}
                       </button>
                     ))}
                   </div>
-                  <Field label="API Base URL">
-                    <input
-                      value={form.baseURL}
-                      onChange={(e) => {
-                        update({ baseURL: e.target.value })
-                        setKey('')
-                      }}
-                      placeholder="https://example.com/v1"
-                    />
-                  </Field>
-                  <Field label="视觉模型">
-                    <input
-                      value={form.model}
-                      onChange={(e) => update({ model: e.target.value })}
-                      placeholder="填写完整模型 ID"
-                    />
-                  </Field>
-                  <Field label="API Key">
-                    <input
-                      type="password"
-                      autoComplete="off"
-                      value={key}
-                      onChange={(e) => {
-                        setKey(e.target.value)
-                        setClear(false)
-                        update({})
-                      }}
-                      placeholder={
-                        clear
-                          ? '保存后移除密钥'
-                          : same && profile?.apiKeySet
-                            ? profile.apiKeyMasked + ' · 留空保留'
-                            : form.provider === 'ollama'
-                              ? '本机服务可留空'
-                              : '填写该服务的 API Key'
-                      }
-                    />
-                  </Field>
+                  <div className="profile-fields">
+                    <Field label="API 地址">
+                      <input
+                        value={form.baseURL}
+                        onChange={(e) => {
+                          update({ baseURL: e.target.value })
+                          setKey('')
+                        }}
+                        placeholder="https://example.com/v1"
+                      />
+                    </Field>
+                    <Field label="视觉模型">
+                      <input
+                        value={form.model}
+                        onChange={(e) => update({ model: e.target.value })}
+                        placeholder="填写完整模型 ID"
+                      />
+                    </Field>
+                    <Field label="API Key">
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        value={key}
+                        onChange={(e) => {
+                          setKey(e.target.value)
+                          setClear(false)
+                          update({})
+                        }}
+                        placeholder={
+                          clear
+                            ? '保存后移除密钥'
+                            : same && profile?.apiKeySet
+                              ? profile.apiKeyMasked + ' · 留空保留'
+                              : form.provider === 'ollama'
+                                ? '本机服务可留空'
+                                : '填写该服务的 API Key'
+                        }
+                      />
+                    </Field>
+                  </div>
                   {profile?.apiKeySet && (
                     <button
                       className="minor"
@@ -322,24 +386,27 @@ export default function App() {
                     </button>
                   )}
                   <div className="hint">
-                    {plan
-                      ? 'Token Plan 请用截图栏的 Qoder 按钮，粘贴后提问。直连请填写百炼普通按量密钥。'
-                      : !same && profile?.apiKeySet
-                        ? '地址已变更。保存后将移除原地址的密钥，请重新填写。'
-                        : form.provider === 'bailian'
-                          ? '请使用百炼普通按量密钥。支持北京地域业务空间专属地址。'
-                          : form.provider === 'ollama'
-                            ? '先启动 Ollama 并下载所选视觉模型。'
-                            : '密钥保存在 macOS 钥匙串。切换供应商前请先保存当前修改。'}
-                    <br />
-                    测试会发送一张随机数字图，可能消耗少量额度。
+                    <ShieldCheck size={16} />
+                    <div>
+                      {plan
+                        ? 'Token Plan 请用截图栏的 Qoder 按钮，粘贴后提问。直连请填写百炼普通按量密钥。'
+                        : !same && profile?.apiKeySet
+                          ? '地址已变更。保存后将移除原地址的密钥，请重新填写。'
+                          : form.provider === 'bailian'
+                            ? '请使用百炼普通按量密钥。支持北京地域业务空间专属地址。'
+                            : form.provider === 'ollama'
+                              ? '先启动 Ollama 并下载所选视觉模型。'
+                              : '密钥保存在 macOS 钥匙串。切换供应商前请先保存当前修改。'}
+                      <br />
+                      测试会发送一张随机数字图，可能消耗少量额度。
+                    </div>
                   </div>
                 </>
               )}
               {tab === 1 && (
                 <>
                   <h1>翻译与指令</h1>
-                  <p>在截图工具栏中选择「提取」可直接离线识别文字。</p>
+                  <p>离线翻译需先在 macOS 系统设置中下载对应语言包。</p>
                   <Field label="默认翻译语言">
                     <select
                       value={form.targetLang}
@@ -361,7 +428,7 @@ export default function App() {
                     恢复默认指令
                   </button>
                   <div className="hint">
-                    截图后点击「问 AI」，选择指令即可发送。离线翻译需要先在系统设置中下载语言包。
+                    前三条指令会显示在问答输入框上方。按 ⌘K 搜索全部指令，回车即可连同截图一起发送。
                   </div>
                 </>
               )}
@@ -470,15 +537,17 @@ export default function App() {
         </section>
         {tab !== 3 && form && (
           <footer>
-            <span role="status" className={error ? 'text-red-300' : 'text-emerald-300'}>
+            <span role="status" className={error ? 'danger' : 'success'}>
               {error || notice}
             </span>
             {tab === 0 && (
               <button className="secondary" disabled={!!busy || plan} onClick={() => perform(true)}>
+                <Activity size={15} />
                 {busy === 'test' ? '识别中…' : '测试连接'}
               </button>
             )}
             <button className="primary" disabled={!!busy || plan} onClick={() => perform(false)}>
+              <Check size={15} />
               {busy === 'save' ? '保存中…' : '保存设置'}
             </button>
           </footer>

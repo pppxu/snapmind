@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import './lib/theme'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { JSX, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { CaptureAction, OverlayInitPayload, Rect } from '../../shared/types'
@@ -19,6 +20,8 @@ import {
   IconUndo,
 } from './lib/icons'
 import { api } from './lib/api'
+import { ScanText, ShieldCheck, GalleryVerticalEnd, SquareTerminal } from 'lucide-react'
+import './overlay/toolbar.css'
 import './styles.css'
 
 type Phase = 'idle' | 'selecting' | 'selected'
@@ -450,14 +453,26 @@ export default function Overlay(): JSX.Element {
   const pxScaleX = init ? init.pixelWidth / init.cssWidth : 1
   const pxScaleY = init ? init.pixelHeight / init.cssHeight : 1
 
-  let toolbarLeft = 8
-  let toolbarTop = 8
-  if (sel && init) {
-    const TB_H = init.cssWidth < 860 ? 90 : 48
-    toolbarTop = sel.y + sel.h + 10
-    if (toolbarTop + TB_H > init.cssHeight - 4) toolbarTop = Math.max(4, sel.y - TB_H - 10)
-    toolbarLeft = Math.min(Math.max(8, sel.x), Math.max(8, init.cssWidth - 860))
-  }
+  const bar = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = bar.current
+    if (!el || !sel || !showToolbar) return
+    const position = () => {
+      const { offsetWidth: w, offsetHeight: h } = el
+      const x = Math.min(window.innerWidth - w - 8, Math.max(8, sel.x + (sel.w - w) / 2))
+      const below = sel.y + sel.h + 10
+      const above = sel.y - h - 10
+      const y =
+        below + h + 8 <= window.innerHeight ? below : above >= 8 ? above : window.innerHeight - h - 10
+      el.style.left = Math.round(Math.max(8, x)) + 'px'
+      el.style.top = Math.round(Math.max(8, y)) + 'px'
+      el.dataset.hint = y < 52 ? 'bottom' : 'top'
+    }
+    position()
+    const watcher = new ResizeObserver(position)
+    watcher.observe(el)
+    return () => watcher.disconnect()
+  }, [sel, showToolbar])
 
   return (
     <div
@@ -491,7 +506,7 @@ export default function Overlay(): JSX.Element {
         <div
           className="pointer-events-none absolute z-10 rounded bg-black/70 px-1.5 py-0.5 text-xs text-white/90"
           style={{
-            left: sel.x,
+            left: Math.max(4, Math.min(sel.x, init.cssWidth - 110)),
             top: sel.y > 28 ? sel.y - 24 : sel.y + 6,
           }}
         >
@@ -501,15 +516,14 @@ export default function Overlay(): JSX.Element {
 
       {showToolbar && (
         <div
-          className="absolute z-10 flex flex-wrap max-w-[calc(100vw-16px)] items-center gap-0.5 rounded-xl border border-white/10 bg-[#1c1f26]/95 px-1.5 py-1.5 whitespace-nowrap shadow-xl"
-          style={{ left: toolbarLeft, top: toolbarTop }}
+          ref={bar}
+          className="capture-bar glass reveal"
+          role="toolbar"
+          aria-label="截图工具"
           onMouseDown={(e) => e.stopPropagation()}
         >
           {hint && (
-            <div
-              className="absolute left-0 bg-[#14171f] px-3 py-2 text-white rounded-lg text-xs"
-              style={toolbarTop > 48 ? { bottom: '110%' } : { top: '110%' }}
-            >
+            <div role="status" className="tool-hint glass">
               {hint}
             </div>
           )}
@@ -533,37 +547,39 @@ export default function Overlay(): JSX.Element {
             <IconUndo />
           </ToolBtn>
           <Divider />
-          <ActionBtn onClick={() => confirm('copy')} title="复制 (Enter)">
+          <ToolBtn onClick={() => confirm('copy')} title="复制 (Enter)">
             <IconCopy />
-            复制
-          </ActionBtn>
-          <ActionBtn onClick={() => confirm('save')} title="保存为 PNG">
+          </ToolBtn>
+          <ToolBtn onClick={() => confirm('save')} title="保存为 PNG">
             <IconSave />
-            保存
-          </ActionBtn>
-          <ActionBtn onClick={() => confirm('pin')} title="贴图置顶">
+          </ToolBtn>
+          <ToolBtn onClick={() => confirm('pin')} title="贴图置顶">
             <IconPin />
-            贴图
-          </ActionBtn>
-          <ActionBtn onClick={() => confirm('scroll')} title="向下滚动，手动追加长截图">
-            长图
-          </ActionBtn>
-          <ActionBtn onClick={() => void redact()} title="本地检测并遮挡敏感行，发送前请核对">
-            脱敏
-          </ActionBtn>
-          <ActionBtn onClick={() => confirm('ocr')} title="本地 OCR 提取文字">
-            提取
-          </ActionBtn>
-          <ActionBtn onClick={() => confirm('translate')} title="翻译图中文字">
+          </ToolBtn>
+          <ToolBtn onClick={() => confirm('scroll')} title="长图 · 向下滚动，手动追加">
+            <GalleryVerticalEnd />
+          </ToolBtn>
+          <Divider />
+          <ToolBtn onClick={() => void redact()} title="本地检测并遮挡敏感行，发送前请核对">
+            <ShieldCheck />
+            <span>脱敏</span>
+          </ToolBtn>
+          <ToolBtn onClick={() => confirm('ocr')} title="本地 OCR 提取文字">
+            <ScanText />
+            <span>提取</span>
+          </ToolBtn>
+          <ToolBtn onClick={() => confirm('translate')} title="翻译图中文字">
             <IconGlobe />
-            翻译
-          </ActionBtn>
-          <ActionBtn onClick={() => confirm('qoder')} title="复制截图并打开 Qoder，手动粘贴提问">
-            Qoder
-          </ActionBtn>
-          <ActionBtn onClick={() => confirm('ask')} title="向 AI 提问">
-            <IconSpark />问 AI
-          </ActionBtn>
+            <span>翻译</span>
+          </ToolBtn>
+          <ToolBtn onClick={() => confirm('qoder')} title="复制截图并打开 Qoder，手动粘贴提问">
+            <SquareTerminal />
+            <span>Qoder</span>
+          </ToolBtn>
+          <ToolBtn onClick={() => confirm('ask')} title="向 AI 提问" primary>
+            <IconSpark />
+            <span>问 AI</span>
+          </ToolBtn>
           <Divider />
           <ToolBtn onClick={() => window.api.overlayCancel()} title="取消 (Esc)">
             <IconClose />
@@ -594,10 +610,11 @@ export default function Overlay(): JSX.Element {
 }
 
 function Divider(): JSX.Element {
-  return <div className="mx-1 h-5 w-px bg-white/15" />
+  return <div className="tool-divider" />
 }
 
 interface ToolBtnProps {
+  primary?: boolean
   active?: boolean
   disabled?: boolean
   onClick: () => void
@@ -605,33 +622,16 @@ interface ToolBtnProps {
   children: ReactNode
 }
 
-function ToolBtn({ active, disabled, onClick, title, children }: ToolBtnProps): JSX.Element {
+function ToolBtn({ primary, active, disabled, onClick, title, children }: ToolBtnProps): JSX.Element {
   return (
     <button
       type="button"
       title={title}
       disabled={disabled}
       onClick={onClick}
-      className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-        active ? 'bg-blue-500 text-white' : 'text-white/80 hover:bg-white/10'
-      } ${disabled ? 'cursor-default opacity-30' : ''}`}
-    >
-      {children}
-    </button>
-  )
-}
-
-function ActionBtn({
-  onClick,
-  title,
-  children,
-}: Omit<ToolBtnProps, 'active' | 'disabled'>): JSX.Element {
-  return (
-    <button
-      type="button"
-      title={title}
-      onClick={onClick}
-      className="flex h-8 items-center gap-1 rounded-lg px-2 text-[13px] text-white/85 transition-colors hover:bg-white/10"
+      aria-label={title}
+      aria-pressed={active}
+      className={primary ? 'tool-primary' : ''}
     >
       {children}
     </button>
