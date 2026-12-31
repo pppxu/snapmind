@@ -3,8 +3,9 @@ import { join, resolve } from 'node:path'
 import { registerWorkspace } from './workspace'
 import { registerHistory } from './history'
 import { libraryId, registerLibrary } from './library'
-import { app, globalShortcut, ipcMain, Menu, nativeImage } from 'electron'
-import { isAppIcon } from '../shared/appIcon'
+import { app, globalShortcut, ipcMain, Menu, nativeImage, Tray } from 'electron'
+import type { NativeImage } from 'electron'
+import { isAppIcon, type AppIcon } from '../shared/appIcon'
 import { IPC } from '../shared/channels'
 import type { OverlaySubmitPayload } from '../shared/types'
 import { handleOverlaySubmit } from './actions'
@@ -67,6 +68,58 @@ function applyCaptureShortcut(
   return { ok: true }
 }
 
+// ---------- 菜单栏图标 ----------
+
+let tray: Tray | undefined
+
+function appIconImage(id: AppIcon): NativeImage {
+  return nativeImage.createFromPath(join(__dirname, '../../resources/icons', id + '.png'))
+}
+
+function trayIcon(id: AppIcon): NativeImage {
+  const source = appIconImage(id)
+  if (source.isEmpty()) return source
+  // 图标四周留有 Dock 用的透明边，菜单栏里裁掉后只留圆角方块主体
+  const { width } = source.getSize()
+  const inset = Math.round((width * 21) / 256)
+  const content = source.crop({
+    x: inset,
+    y: inset,
+    width: width - inset * 2,
+    height: width - inset * 2,
+  })
+  const image = nativeImage.createEmpty()
+  for (const scale of [1, 2]) {
+    image.addRepresentation({
+      scaleFactor: scale,
+      buffer: content
+        .resize({ width: 18 * scale, height: 18 * scale, quality: 'best' })
+        .toPNG(),
+    })
+  }
+  return image
+}
+
+function applyAppIcon(id: AppIcon): void {
+  const image = appIconImage(id)
+  if (!image.isEmpty()) app.dock?.setIcon(image)
+  tray?.setImage(trayIcon(id))
+}
+
+function createTray(id: AppIcon): void {
+  if (tray) return
+  tray = new Tray(trayIcon(id))
+  tray.setToolTip('SnapMind')
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: '打开主窗口', click: () => createMainWindow() },
+      { label: '开始截图', click: () => void startCapture() },
+      { type: 'separator' },
+      { label: '退出 SnapMind', click: () => app.quit() },
+    ])
+  )
+}
+
 function registerIpc(): void {
   app.on('web-contents-created', (_event, contents) => {
     const stopRecording = () => {
@@ -104,8 +157,12 @@ function registerIpc(): void {
       e.senderFrame !== e.sender.mainFrame
     )
       return
-    const image = nativeImage.createFromPath(join(__dirname, '../../resources/icons', id + '.png'))
-    if (!image.isEmpty()) app.dock.setIcon(image)
+    try {
+      setClientSettings({ appIcon: id })
+    } catch (error) {
+      console.error('[settings] 保存应用图标失败:', error)
+    }
+    applyAppIcon(id)
   })
   ipcMain.handle(IPC.GetShortcut, () => captureShortcut)
   ipcMain.on(IPC.RecordShortcut, (e, active: boolean) => {
@@ -192,10 +249,13 @@ if (!gotLock) {
       ])
     )
     createMainWindow()
+    const settings = getClientSettings()
+    createTray(settings.appIcon)
+    applyAppIcon(settings.appIcon)
 
     // 注册截图快捷键（默认 ⌥⌘A，避开 ⌘⇧A 与飞书/微信的截图快捷键冲突）；
     // 保存的快捷键注册失败时回退到默认值
-    const saved = getClientSettings().captureShortcut
+    const saved = settings.captureShortcut
     let res = applyCaptureShortcut(saved)
     if (!res.ok && saved !== DEFAULT_CAPTURE_SHORTCUT) {
       res = applyCaptureShortcut(DEFAULT_CAPTURE_SHORTCUT)
@@ -219,6 +279,8 @@ if (!gotLock) {
   })
 
   app.on('will-quit', () => {
+    tray?.destroy()
+    tray = undefined
     globalShortcut.unregisterAll()
   })
 }
