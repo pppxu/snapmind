@@ -20,7 +20,7 @@ import {
   IconUndo,
 } from './lib/icons'
 import { api } from './lib/api'
-import { ScanText, ShieldCheck, GalleryVerticalEnd } from 'lucide-react'
+import { Bookmark, ScanText, ShieldCheck, GalleryVerticalEnd } from 'lucide-react'
 import './overlay/toolbar.css'
 import './styles.css'
 
@@ -552,6 +552,10 @@ export default function Overlay(): JSX.Element {
           </ToolBtn>
           <ToolBtn onClick={() => confirm('save')} title="保存为 PNG">
             <IconSave />
+          </ToolBtn>
+          <ToolBtn onClick={() => confirm('collect')} title="收藏到本机">
+            <Bookmark />
+            <span>收藏</span>
           </ToolBtn>
           <ToolBtn onClick={() => confirm('pin')} title="贴图置顶">
             <IconPin />

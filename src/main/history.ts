@@ -2,7 +2,7 @@ import { ipcMain, nativeImage } from 'electron'
 import { randomUUID } from 'node:crypto'
 import type { CaptureAction, ChatTurn, OverlaySubmitPayload, RecentItem } from '../shared/types'
 import { IPC } from '../shared/channels'
-import { getMainWindow } from './windows'
+import { assistantCapture, getMainWindow } from './windows'
 
 interface Entry {
   item: RecentItem
@@ -11,8 +11,8 @@ interface Entry {
 }
 const entries: Entry[] = []
 
-export function remember(capture: OverlaySubmitPayload): string {
-  const image = nativeImage.createFromDataURL(capture.pngDataUrl)
+export function thumbnail(url: string) {
+  const image = nativeImage.createFromDataURL(url)
   const { width, height } = image.getSize()
   const scale = Math.min(1, 220 / width, 160 / height)
   const thumb = image
@@ -21,6 +21,11 @@ export function remember(capture: OverlaySubmitPayload): string {
       height: Math.max(1, Math.round(height * scale)),
     })
     .toDataURL()
+  return { width, height, thumb }
+}
+
+export function remember(capture: OverlaySubmitPayload): string {
+  const { width, height, thumb } = thumbnail(capture.pngDataUrl)
   const item = {
     id: randomUUID(),
     time: Date.now(),
@@ -40,22 +45,32 @@ export function remember(capture: OverlaySubmitPayload): string {
   return item.id
 }
 
+export function getHistoryEntry(id: string) {
+  return entries.find((v) => v.item.id === id)
+}
+
 export function registerHistory(
-  open: (p: OverlaySubmitPayload, id: string, messages?: ChatTurn[]) => void
+  open: (p: OverlaySubmitPayload, id: string, messages?: ChatTurn[]) => void,
+  libraryId: (source: string) => string | undefined,
+  resumeSaved: (source: string) => boolean
 ): void {
   ipcMain.handle(IPC.History, (e) =>
-    e.sender === getMainWindow()?.webContents ? entries.map((v) => v.item) : []
+    e.sender === getMainWindow()?.webContents
+      ? entries.map(({ item }) => ({ ...item, libraryId: libraryId(item.id) }))
+      : []
   )
   ipcMain.handle(IPC.HistoryClear, (e) => {
     if (e.sender === getMainWindow()?.webContents) entries.length = 0
   })
   ipcMain.on(IPC.HistoryOpen, (e, id: string, action: CaptureAction) => {
-    const entry = entries.find((v) => v.item.id === id)
-    if (entry && e.sender === getMainWindow()?.webContents)
-      open({ ...entry.capture, action }, id, entry.messages)
+    const entry = getHistoryEntry(id)
+    if (!entry || e.sender !== getMainWindow()?.webContents) return
+    if (action === 'ask' && resumeSaved(id)) return
+    open({ ...entry.capture, action }, id, entry.messages)
   })
   ipcMain.on(IPC.HistoryUpdate, (_e, id: string, messages: ChatTurn[]) => {
-    const entry = entries.find((v) => v.item.id === id)
+    if (assistantCapture(_e.sender.id)?.historyId !== id) return
+    const entry = getHistoryEntry(id)
     if (entry) {
       entry.messages = messages.slice(-40)
       entry.item.turns = entry.messages.length / 2

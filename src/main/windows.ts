@@ -235,6 +235,7 @@ export function closePin(senderId: number): void {
 // ---------- AI 助手窗口（翻译 / 问答，按模式各复用同一个窗口） ----------
 
 interface AssistantEntry {
+  current: AssistantInitPayload
   win: BrowserWindow
   mode: AssistantMode
   scroll?: AssistantInitPayload
@@ -247,9 +248,11 @@ const assistantByMode = new Map<AssistantMode, BrowserWindow>()
 
 export function createAssistantWindow(payload: AssistantInitPayload): void {
   // 同模式的窗口已存在：复用窗口，刷新截图并重新执行（翻译重译 / 问答开新会话）
-  const existing = assistantByMode.get(payload.mode)
+  if (payload.mode === 'ask' && payload.historyId && resumeChat(payload.historyId)) return
+  const existing = payload.mode === 'ask' ? undefined : assistantByMode.get(payload.mode)
   if (existing && !existing.isDestroyed()) {
     const entry = assistants.get(existing.webContents.id)
+    if (entry) entry.current = payload
     if (entry && payload.mode === 'scroll') entry.scroll = payload
     if (entry && entry.ready) {
       existing.webContents.send(IPC.AssistantInit, payload)
@@ -262,19 +265,42 @@ export function createAssistantWindow(payload: AssistantInitPayload): void {
     return
   }
 
-  const width = payload.mode === 'scroll' ? 360 : 560
-  const height = payload.mode === 'scroll' ? 360 : 680
-  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
-  const area = display.workArea
+  const floating = payload.mode === 'ask'
+  const width = payload.mode === 'scroll' ? 360 : floating ? 484 : 560
+  const height = payload.mode === 'scroll' ? 360 : payload.text ? 424 : floating ? 568 : 680
+  const cursor = screen.getCursorScreenPoint()
+  const anchor =
+    floating && payload.x !== undefined && payload.y !== undefined
+      ? { x: payload.x, y: payload.y }
+      : cursor
+  const area = screen.getDisplayNearestPoint(anchor).workArea
+  const right = anchor.x + payload.width + 12
+  const left = anchor.x - width - 12
+  const fitsSide = right + width <= area.x + area.width || left >= area.x
+  const side = right + width <= area.x + area.width ? right : left
+  const below = anchor.y + payload.height + 12
+  const vertical = below + height <= area.y + area.height ? below : anchor.y - height - 12
+  const clamp = (v: number, start: number, length: number) =>
+    Math.round(Math.max(start, Math.min(v, start + length)))
   const win = new BrowserWindow({
-    x: Math.round(area.x + (area.width - width) / 2),
-    y: Math.round(area.y + (area.height - height) / 2),
+    x: floating
+      ? clamp(fitsSide ? side : anchor.x, area.x, area.width - width)
+      : Math.round(area.x + (area.width - width) / 2),
+    y: floating
+      ? clamp(fitsSide ? anchor.y - 32 : vertical, area.y, area.height - height)
+      : Math.round(area.y + (area.height - height) / 2),
     width,
     height,
     minWidth: payload.mode === 'scroll' ? 340 : 420,
-    minHeight: payload.mode === 'scroll' ? 300 : 480,
+    minHeight: payload.mode === 'scroll' ? 300 : payload.text ? 360 : 480,
     alwaysOnTop: payload.mode === 'scroll',
-    title: { translate: '截图翻译', ask: 'AI 问答', ocr: '提取文字', scroll: '滚动截图' }[payload.mode],
+    title: {
+      capsule: '悬浮会话',
+      translate: '截图翻译',
+      ask: 'AI 问答',
+      ocr: '提取文字',
+      scroll: '滚动截图',
+    }[payload.mode],
     backgroundColor: '#0f1115',
     titleBarStyle: 'hiddenInset',
     show: false,
@@ -282,15 +308,33 @@ export function createAssistantWindow(payload: AssistantInitPayload): void {
   })
   const id = win.webContents.id
   assistants.set(id, {
+    current: payload,
     win,
     mode: payload.mode,
     scroll: payload.mode === 'scroll' ? payload : undefined,
     pendingInit: payload,
     ready: false,
   })
-  assistantByMode.set(payload.mode, win)
+  if (floating) {
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+    win.on('blur', () => {
+      setTimeout(() => {
+        if (
+          collapseOnBlur &&
+          !win.isDestroyed() &&
+          !win.isFocused() &&
+          win.isVisible() &&
+          !win.isMinimized() &&
+          !win.isAlwaysOnTop() &&
+          !hasOverlays()
+        )
+          foldChat(id)
+      }, 160)
+    })
+  } else assistantByMode.set(payload.mode, win)
   win.on('closed', () => {
     assistants.delete(id)
+    if (folded.delete(id)) refreshCapsule()
     if (assistantByMode.get(payload.mode) === win) assistantByMode.delete(payload.mode)
   })
   loadRendererPage(win, 'assistant')
@@ -301,8 +345,8 @@ export function sendAssistantInit(senderId: number): void {
   const entry = assistants.get(senderId)
   if (!entry) return
   entry.ready = true
-  if (entry.pendingInit) {
-    entry.win.webContents.send(IPC.AssistantInit, entry.pendingInit)
+  if (entry.pendingInit || entry.mode === 'ask' || entry.mode === 'capsule') {
+    entry.win.webContents.send(IPC.AssistantInit, entry.pendingInit ?? entry.current)
     entry.pendingInit = null
   }
 }
@@ -314,4 +358,129 @@ export function closeAssistant(senderId: number): void {
 
 export function scrollRegion(id: number) {
   return assistants.get(id)?.scroll
+}
+
+export function assistantCapture(senderId: number) {
+  return assistants.get(senderId)?.current
+}
+
+const folded = new Set<number>()
+let capsule: BrowserWindow | undefined
+let collapseOnBlur = true
+
+export function setCollapseOnBlur(value: boolean) {
+  collapseOnBlur = value
+}
+
+export function chatBySource(source: string) {
+  return [...assistants.values()].find((e) => e.mode === 'ask' && e.current.historyId === source)
+}
+
+export function resumeChat(source: string) {
+  const entry = chatBySource(source)
+  if (!entry || entry.win.isDestroyed()) return false
+  const win = entry.win
+  if (folded.delete(win.webContents.id)) {
+    setCapsuleExpanded(false)
+    refreshCapsule()
+  }
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+  return true
+}
+
+export function togglePin(id: number) {
+  const win = assistants.get(id)?.win
+  if (!win) return false
+  win.setAlwaysOnTop(!win.isAlwaysOnTop(), 'floating')
+  return win.isAlwaysOnTop()
+}
+
+export function foldedList() {
+  return [...folded].reverse().flatMap((id) => {
+    const entry = assistants.get(id)?.current
+    if (!entry?.historyId) return []
+    return [
+      {
+        id: entry.historyId,
+        title: (entry.text || entry.messages?.[0]?.content || '截图问答').trim().slice(0, 70),
+      },
+    ]
+  })
+}
+
+export function setCapsuleExpanded(expanded: boolean) {
+  if (!capsule || capsule.isDestroyed()) return
+  const bounds = capsule.getBounds()
+  const area = screen.getDisplayMatching(bounds).workArea
+  const width = expanded ? 270 : 110
+  const height = expanded ? 54 + Math.min(6, folded.size) * 42 : 40
+  capsule.setBounds({
+    width,
+    height,
+    x: Math.max(area.x, Math.min(bounds.x + bounds.width - width, area.x + area.width - width)),
+    y: Math.max(area.y, Math.min(bounds.y + bounds.height - height, area.y + area.height - height)),
+  })
+  capsule.webContents.send(IPC.WorkspaceChanged)
+}
+
+export function foldChat(id: number) {
+  const entry = assistants.get(id)
+  if (!entry || entry.mode !== 'ask' || entry.win.isDestroyed()) return
+  entry.win.setAlwaysOnTop(false)
+  entry.win.hide()
+  folded.add(id)
+  refreshCapsule()
+}
+
+function refreshCapsule() {
+  if (!folded.size) {
+    capsule?.destroy()
+    capsule = undefined
+    return
+  }
+  if (capsule && !capsule.isDestroyed()) {
+    capsule.webContents.send(IPC.WorkspaceChanged)
+    return
+  }
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+  const win = new BrowserWindow({
+    width: 110,
+    height: 40,
+    x: area.x + area.width - 132,
+    y: area.y + area.height - 74,
+    frame: false,
+    resizable: false,
+    transparent: true,
+    alwaysOnTop: true,
+    show: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    backgroundColor: '#00000000',
+    webPreferences: defaultWebPreferences(),
+  })
+  capsule = win
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  const id = win.webContents.id
+  const current: AssistantInitPayload = { mode: 'capsule', image: '', width: 0, height: 0 }
+  assistants.set(id, { win, mode: 'capsule', current, pendingInit: current, ready: false })
+  win.on('blur', () => setCapsuleExpanded(false))
+  win.on('closed', () => {
+    assistants.delete(id)
+    if (capsule === win) capsule = undefined
+  })
+  win.on('close', (e) => {
+    if (folded.size && !quitting) {
+      e.preventDefault()
+      setCapsuleExpanded(false)
+    }
+  })
+  loadRendererPage(win, 'assistant')
+  win.once('ready-to-show', () => win.showInactive())
+}
+
+let quitting = false
+export function stopCapsule() {
+  quitting = true
 }

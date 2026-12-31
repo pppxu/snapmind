@@ -14,7 +14,11 @@ const file = path.join(dir, 'config.json')
 fs.mkdirSync(dir, { recursive: true })
 fs.writeFileSync(
   file,
-  JSON.stringify({ baseURL: 'https://api.openai.com/v1', apiKey: 'example-sensitive-key', model: 'old' })
+  JSON.stringify({
+    baseURL: 'https://api.openai.com/v1',
+    apiKey: 'example-sensitive-key',
+    model: 'old',
+  })
 )
 const fetchReal = global.fetch
 const secrets = new Map()
@@ -38,7 +42,10 @@ test.before(async () => {
     },
   })
   fake('../server/localEngine.ts', {
-    localOCR: async () => ({ text: '采购订单', blocks: [{ text: '采购订单', x: 0, y: 0, w: 1, h: 1 }] }),
+    localOCR: async () => ({
+      text: '采购订单',
+      blocks: [{ text: '采购订单', x: 0, y: 0, w: 1, h: 1 }],
+    }),
   })
   global.fetch = async (url, opts) => {
     const body = JSON.parse(opts.body)
@@ -154,7 +161,11 @@ test('per-turn model override uses the saved credential and preserves defaults a
     {
       image,
       question: 'again',
-      selection: { provider: 'ollama', baseURL: view.profiles.ollama.baseURL, model: 'local-model' },
+      selection: {
+        provider: 'ollama',
+        baseURL: view.profiles.ollama.baseURL,
+        model: 'local-model',
+      },
       history: [{ role: 'assistant', content: 'ok', stats }],
     },
     true
@@ -178,7 +189,9 @@ test('rejected stale or unknown model targets never receive a screenshot', async
   assert.equal(calls.length, n)
 })
 test('knowledge retrieval uses OCR and sends exactly one image across fragmented SSE', async () => {
-  await request('config', { knowledge: { enabled: true, docsDir: path.join(root, 'server/data/kb') } })
+  await request('config', {
+    knowledge: { enabled: true, docsDir: path.join(root, 'server/data/kb') },
+  })
   calls.length = 0
   const data = await request('ask', { image, question: 'what?' }, true)
   assert.deepEqual(data.slice(0, -1), [{ delta: '你' }, { delta: '好' }])
@@ -210,8 +223,51 @@ test('Dify and RAGFlow receive OCR text with their own credential, JSON fallback
     assert.equal(data.at(-1).result.answer, '1234')
   }
 })
+test('personal questions send only reviewed text and skip configured remote knowledge', async () => {
+  await request('config', {
+    knowledge: {
+      enabled: true,
+      provider: 'dify',
+      baseURL: 'https://kb.example/v1',
+      dataset: 'test',
+    },
+    knowledgeKey: 'separate-key',
+  })
+  const view = await request('config')
+  const selection = { provider: view.provider, baseURL: view.baseURL, model: 'snapshot' }
+  const library = [
+    { label: '摘录', content: '预览确认的摘录', title: 'private title', url: 'private link' },
+  ]
+  const body = { question: '内容是什么', selection, library }
+  calls.length = 0
+  const result = await request('ask', body, true)
+  assert.equal(result.at(-1).result.usedKnowledge, true)
+  assert.equal(calls.length, 1)
+  assert.ok(calls[0].url.endsWith('/chat/completions'))
+  const messages = calls[0].body.messages
+  assert.equal(messages.length, 2)
+  assert.equal(messages[0].role, 'system')
+  assert.ok(!messages[0].content.includes('预览确认'))
+  assert.deepEqual(JSON.parse(messages[1].content), {
+    question: body.question,
+    materials: [{ number: 1, label: '摘录', content: '预览确认的摘录' }],
+  })
+  for (const patch of [
+    { image },
+    { history: [] },
+    { library: [] },
+    { library: null },
+    { library: [{ label: 'a', content: ' ' }] },
+  ]) {
+    assert.ok((await request('ask', { ...body, ...patch })).error)
+  }
+  assert.equal(calls.length, 1)
+})
 test('overlay sends only OCR lines, clearing removes secrets', async () => {
-  await request('config', { model: 'overlay', knowledge: { enabled: false, provider: 'local-docs' } })
+  await request('config', {
+    model: 'overlay',
+    knowledge: { enabled: false, provider: 'local-docs' },
+  })
   const result = await request('translate', { image, overlay: true })
   assert.equal(result.blocks[0].translation, 'Order')
   assert.ok(!JSON.stringify(calls.at(-1).body).includes('base64'))
@@ -228,4 +284,37 @@ test('stitch rejects duplicate and blank screens and finds accurate overlap', ()
   assert.equal(displacement(sample(0), sample(0), w, h), 0)
   rows.fill(0)
   assert.equal(displacement(sample(0), sample(173), w, h), 0)
+})
+
+test('selection and command generation are text-only and isolated from external retrieval', async () => {
+  const view = await request('config', {
+    model: 'snapshot',
+    apiKey: 'test-model-key',
+    prompts: ['翻译', '总结'],
+    promptNames: ['我的翻译', '我的总结'],
+    knowledge: {
+      enabled: true,
+      provider: 'dify',
+      baseURL: 'https://kb.example/v1',
+      dataset: 'test',
+    },
+    knowledgeKey: 'independent-key',
+  })
+  assert.deepEqual(view.promptNames, ['我的翻译', '我的总结'])
+  const selection = { provider: view.provider, baseURL: view.baseURL, model: view.model }
+  const body = { contextText: '选中的客户邮件', question: '总结', selection }
+  calls.length = 0
+  const result = await request('ask', body)
+  assert.equal(result.usedKnowledge, false)
+  assert.equal(calls.length, 1)
+  assert.deepEqual(JSON.parse(calls[0].body.messages.at(-1).content), {
+    original: body.contextText,
+    question: body.question,
+  })
+  for (const extra of [{ image }, { library: [] }, { contextText: '' }, { composeCommand: true }]) {
+    assert.ok((await request('ask', { ...body, ...extra })).error)
+  }
+  await request('ask', { composeCommand: true, question: '生成测试指令', selection })
+  assert.equal(calls.length, 2)
+  assert.equal(calls[1].body.messages.at(-1).content, '生成测试指令')
 })

@@ -2,7 +2,13 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { randomUUID } from 'node:crypto'
 import { dirname, resolve } from 'node:path'
 import { defaultPrompts, providerIds, providers, type Provider } from '../src/shared/providers'
-import type { AppConfig, ConfigUpdate, ConfigView, MaskedKey, ModelProfile } from '../src/shared/types'
+import type {
+  AppConfig,
+  ConfigUpdate,
+  ConfigView,
+  MaskedKey,
+  ModelProfile,
+} from '../src/shared/types'
 import { ConfigError, keychain } from './keychain'
 
 const file = resolve('server/data/config.json')
@@ -32,6 +38,7 @@ interface Stored {
   profiles: Partial<Record<Provider, Slot>>
   targetLang: string
   prompts: string[]
+  promptNames?: string[]
   knowledge: AppConfig['knowledge']
   knowledgeRef?: string
 }
@@ -132,20 +139,22 @@ export function isLocal(host: string): boolean {
   return ['localhost', '127.0.0.1', '[::1]'].includes(host)
 }
 
-export function getConfig(update: ConfigUpdate = {}, forTest = false): AppConfig {
+export function getConfig(update: ConfigUpdate = {}, skipKnowledge = false): AppConfig {
   const c = current()
   const provider = update.provider ?? c.provider
   if (!providerIds.includes(provider)) throw new ConfigError('未知模型服务')
   const slot = c.profiles[provider]
   const prior = slot ?? providers[provider]
   const baseURL = endpoint(update.baseURL ?? prior.baseURL)
-  if (baseURL.endsWith('/chat/completions')) throw new ConfigError('Base URL 无需包含 /chat/completions')
+  if (baseURL.endsWith('/chat/completions'))
+    throw new ConfigError('Base URL 无需包含 /chat/completions')
   const model = (update.model ?? prior.model).trim()
   if (!model) throw new ConfigError('请填写模型名称')
   const apiKey = update.clearApiKey
     ? ''
-    : update.apiKey?.trim() || (baseURL === prior.baseURL.replace(/\/+$/, '') ? readKey(slot?.ref) : '')
-  const k = forTest ? DEFAULT_CONFIG.knowledge : { ...c.knowledge, ...update.knowledge }
+    : update.apiKey?.trim() ||
+      (baseURL === prior.baseURL.replace(/\/+$/, '') ? readKey(slot?.ref) : '')
+  const k = skipKnowledge ? DEFAULT_CONFIG.knowledge : { ...c.knowledge, ...update.knowledge }
   const knowledge = {
     enabled: !!k.enabled,
     provider: k.provider,
@@ -153,13 +162,14 @@ export function getConfig(update: ConfigUpdate = {}, forTest = false): AppConfig
     dataset: k.dataset.trim(),
     baseURL: k.baseURL.trim(),
   }
-  if (!['local-docs', 'dify', 'ragflow'].includes(k.provider)) throw new ConfigError('未知知识库类型')
+  if (!['local-docs', 'dify', 'ragflow'].includes(k.provider))
+    throw new ConfigError('未知知识库类型')
   if (k.provider === 'local-docs') {
     knowledge.baseURL = ''
     knowledge.dataset = ''
   } else if (knowledge.baseURL || k.enabled) knowledge.baseURL = endpoint(knowledge.baseURL)
   const knowledgeKey =
-    forTest || update.clearKnowledgeKey || k.provider === 'local-docs'
+    skipKnowledge || update.clearKnowledgeKey || k.provider === 'local-docs'
       ? ''
       : update.knowledgeKey?.trim() ||
         (knowledge.baseURL === c.knowledge.baseURL && k.provider === c.knowledge.provider
@@ -181,6 +191,13 @@ export function getConfig(update: ConfigUpdate = {}, forTest = false): AppConfig
     knowledgeKey,
     knowledge,
     prompts: prompts.length ? prompts : defaultPrompts,
+    promptNames: update.prompts
+      ? update.prompts
+          .flatMap((value, i) =>
+            value.trim() ? [update.promptNames?.[i]?.trim().slice(0, 32) || ''] : []
+          )
+          .slice(0, 8)
+      : c.promptNames,
     targetLang: update.targetLang?.trim() || c.targetLang,
   }
 }
@@ -192,7 +209,7 @@ export function updateConfig(update: ConfigUpdate): AppConfig {
   const prev = next.profiles[provider]
   const slot: Slot = { model, baseURL, ref: prev?.ref, suffix: suffix(apiKey) }
   next.profiles[provider] = slot
-  Object.assign(next, { provider, knowledge, prompts, targetLang })
+  Object.assign(next, { provider, knowledge, prompts, promptNames: config.promptNames, targetLang })
   const changes: Parameters<typeof persist>[1] = []
   if (apiKey !== readKey(slot.ref))
     changes.push({ value: apiKey, old: slot.ref, assign: (ref) => (slot.ref = ref) })
@@ -225,6 +242,7 @@ export function toView(): ConfigView {
     profiles,
     targetLang: c.targetLang,
     prompts: c.prompts,
+    promptNames: c.promptNames,
     knowledge: c.knowledge,
     knowledgeKeySet: !!c.knowledgeRef,
   }

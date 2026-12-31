@@ -2,6 +2,7 @@ import { app, dialog, nativeImage, Notification } from 'electron'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { remember } from './history'
+import { collect } from './library'
 import type { ChatTurn, OverlaySubmitPayload } from '../shared/types'
 import { restoreAfterCapture } from './capture'
 import { copyPngToClipboard } from './clipboard'
@@ -19,6 +20,19 @@ export async function handleOverlaySubmit(
 
   if (payload.action !== 'scroll') historyId ??= remember(payload)
   switch (payload.action) {
+    case 'collect': {
+      try {
+        await collect(historyId!)
+        notify('已保存到「我的收藏」')
+      } catch {
+        void dialog.showMessageBox({
+          type: 'warning',
+          message: '收藏失败',
+          detail: '请检查磁盘空间和写入权限，可以在「最近截图」中重新收藏。',
+        })
+      }
+      break
+    }
     case 'copy': {
       await copyPngToClipboard(image.toPNG())
       notify('已复制到剪贴板')

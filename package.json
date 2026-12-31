@@ -9,9 +9,12 @@
     "dev": "concurrently -k -n server,app -c blue,green \"npm:dev:server\" \"npm:dev:app\"",
     "dev:server": "tsx watch server/index.ts",
     "dev:app": "electron-vite dev",
+    "icons": "electron scripts/render-icons.cjs",
     "build": "electron-vite build",
     "start:server": "tsx server/index.ts",
     "typecheck": "tsc --noEmit -p tsconfig.node.json --composite false && tsc --noEmit -p tsconfig.web.json --composite false",
+    "test:ui": "npm run build && electron tests/library-ui.cjs",
+    "test:selection": "electron tests/selection-macos.cjs",
     "test": "node --require tsx/cjs --test tests/*.test.cjs"
   },
   "dependencies": {

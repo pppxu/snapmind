@@ -21,3 +21,10 @@ export const defaultPrompts = [
   '解释报错并给出解决步骤',
 ]
 export const languages = ['简体中文', '繁體中文', 'English', '日本語', '한국어']
+
+export function commandTitle(prompt: string) {
+  return (
+    ['总结内容', '提取表格', '分析报错'][defaultPrompts.indexOf(prompt)] ??
+    prompt.trim().split('\n')[0].slice(0, 32)
+  )
+}

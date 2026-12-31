@@ -1,9 +1,13 @@
+import { Brand } from './Brand'
+import { Commands } from './Commands'
+import { Select } from './Select'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ConfigUpdate, ConfigView, KnowledgeConfig, RecentItem } from '../../shared/types'
-import { defaultPrompts, languages, providerIds, providers, type Provider } from '../../shared/providers'
+import { languages, providerIds, providers, type Provider } from '../../shared/providers'
 import { api } from './lib/api'
 import { dragStyle } from './lib/icons'
 import {
+  Bookmark,
   Bot,
   Languages,
   LibraryBig,
@@ -21,6 +25,9 @@ import { currentTheme, setTheme } from './lib/theme'
 import { DEFAULT_CAPTURE_SHORTCUT, prettyShortcut } from '../../shared/shortcut'
 import { ShortcutSettings } from './ShortcutSettings'
 import './settings.css'
+import { Library } from './Library'
+import { Records, Privacy } from './Workspace'
+import { MessageSquareText, Settings2 } from 'lucide-react'
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -31,13 +38,35 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function History({ shortcut }: { shortcut: string }) {
+function History({ shortcut, open }: { shortcut: string; open: (id: string) => void }) {
+  const [saving, setSaving] = useState('')
+  const [message, setMessage] = useState('')
+  const collect = async (item: RecentItem) => {
+    if (item.libraryId) {
+      open(item.libraryId)
+      return
+    }
+    setSaving(item.id)
+    setMessage('')
+    try {
+      await window.api.collect(item.id)
+      setMessage('已保存到「我的收藏」')
+    } catch {
+      setMessage('收藏失败，请检查磁盘空间后重试。')
+    } finally {
+      setSaving('')
+    }
+  }
   const [items, setItems] = useState<RecentItem[]>([])
   useEffect(() => {
     const refresh = () => void window.api.history().then(setItems)
     refresh()
     window.addEventListener('focus', refresh)
-    return () => window.removeEventListener('focus', refresh)
+    const unsubscribe = window.api.onLibraryChanged(refresh)
+    return () => {
+      unsubscribe()
+      window.removeEventListener('focus', refresh)
+    }
   }, [])
   return (
     <>
@@ -45,11 +74,12 @@ function History({ shortcut }: { shortcut: string }) {
         <h1>最近截图</h1>
         <button
           className="secondary"
-          disabled={!items.length}
+          disabled={!items.length || !!saving}
           onClick={async () => {
             if (window.confirm('清空本次运行的截图与问答记录？')) {
               await window.api.clearHistory()
               setItems([])
+              setMessage('')
             }
           }}
         >
@@ -57,6 +87,11 @@ function History({ shortcut }: { shortcut: string }) {
         </button>
       </div>
       <p>最多保留 20 张，仅存于内存，退出应用后清空。</p>
+      {message && (
+        <div className="mb-3 text-xs" role="status">
+          {message}
+        </div>
+      )}
       {!items.length && (
         <div className="empty">
           <ImagePlus size={32} />
@@ -67,13 +102,20 @@ function History({ shortcut }: { shortcut: string }) {
       )}
       {items.map((item) => (
         <div className="recent" key={item.id}>
-          <img src={item.thumb} alt="截图缩略图" />
+          <img src={item.thumb} alt="截图缩略图" width={104} height={64} loading="lazy" />
           <div>
-            <strong>
-              {item.width} × {item.height}
-            </strong>
-            　{new Date(item.time).toLocaleTimeString()}
+            <div className="recent-meta">
+              <strong>
+                {item.width} × {item.height}
+              </strong>
+              <time dateTime={new Date(item.time).toISOString()}>
+                {new Date(item.time).toLocaleTimeString()}
+              </time>
+            </div>
             <div className="flex flex-wrap gap-3 mt-2">
+              <button disabled={!!saving} onClick={() => void collect(item)}>
+                {saving === item.id ? '收藏中…' : item.libraryId ? '查看收藏' : '收藏'}
+              </button>
               {(['copy', 'pin', 'ocr', 'translate', 'ask'] as const).map((action, i) => (
                 <button key={action} onClick={() => window.api.openHistory(item.id, action)}>
                   {['复制', '贴图', '提取文字', '翻译', item.turns ? '继续问答' : '问 AI'][i]}
@@ -87,8 +129,16 @@ function History({ shortcut }: { shortcut: string }) {
   )
 }
 
-const tabs = ['模型服务', '翻译与指令', '知识库', '最近截图']
-const icons = [Bot, Languages, LibraryBig, HistoryIcon]
+const tabs = [
+  '模型服务',
+  '翻译与指令',
+  '检索来源',
+  '最近截图',
+  '我的收藏',
+  '会话与剪贴板',
+  '快捷键与隐私',
+]
+const icons = [Bot, Languages, LibraryBig, HistoryIcon, Bookmark, MessageSquareText, Settings2]
 const knowledgeSources = [
   { id: 'local-docs', label: '本地文档', description: '检索本机的 Markdown 和 TXT 文件' },
   { id: 'dify', label: 'Dify', description: '连接已有的 Dify 知识库' },
@@ -126,29 +176,10 @@ function Appearance() {
     </div>
   )
 }
-function Brand() {
-  return (
-    <svg width="29" height="29" viewBox="0 0 32 32" fill="none">
-      <defs>
-        <linearGradient id="snap-logo" x1="0%" y1="0%" x2="85%" y2="100%">
-          <stop stopColor="#5cbcff" />
-          <stop offset="1" stopColor="#195ae5" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="9" fill="url(#snap-logo)" />
-      <path
-        stroke="white"
-        strokeLinecap="round"
-        strokeWidth="2"
-        d="M7 13V9Q7 7 9 7H13M19 7H23Q25 7 25 9V13M25 19V23Q25 25 23 25H19M13 25H9Q7 25 7 23V19"
-      />
-      <path fill="white" d="M16 9L18 14L23 16L18 18L16 23L14 18L9 16L14 14Z" />
-    </svg>
-  )
-}
 
 export default function App() {
   const [tab, setTab] = useState(0)
+  const [initialId, setInitialId] = useState<string>()
   const [shortcut, setShortcut] = useState(DEFAULT_CAPTURE_SHORTCUT)
   const [saved, setSaved] = useState<ConfigView>()
   const [form, setForm] = useState<ConfigView>()
@@ -229,6 +260,7 @@ export default function App() {
             knowledge: form.knowledge.enabled ? form.knowledge : { enabled: false },
             targetLang: form.targetLang,
             prompts: form.prompts,
+            promptNames: form.promptNames,
             knowledgeKey: form.knowledge.enabled ? kbKey : undefined,
             clearKnowledgeKey: !form.knowledge.enabled && clearKB,
           })
@@ -267,11 +299,12 @@ export default function App() {
     <div className="settings">
       <aside>
         <div className="brand" style={dragStyle()}>
-          <Brand /> SnapMind
+          <Brand />
         </div>
         <button className="capture" onClick={() => window.api.startCapture()}>
           <Scan size={16} />
-          开始截图 {shortcut && <kbd>{prettyShortcut(shortcut)}</kbd>}
+          <span>开始截图</span>
+          {shortcut && <kbd title={prettyShortcut(shortcut)}>{prettyShortcut(shortcut)}</kbd>}
         </button>
         <ShortcutSettings
           shortcut={shortcut}
@@ -281,28 +314,37 @@ export default function App() {
             setNotice('截图快捷键已保存')
           }}
         />
-        <div className="nav-title">偏好设置</div>
-        {tabs.map((name, i) => {
-          const Icon = icons[i]
-          return (
-            <button
-              key={name}
-              className={'nav ' + (tab === i ? 'chosen' : '')}
-              onClick={() => {
-                setTab(i)
-                setNotice('')
-                if (form) setError('')
-              }}
-            >
-              <span className="nav-icon">
-                <Icon size={15} />
-              </span>
-              {name}
-            </button>
-          )
-        })}
+        {[
+          { group: '内容', ids: [4, 5, 3] },
+          { group: '偏好设置', ids: [0, 1, 2, 6] },
+        ].map(({ group, ids }) => (
+          <div key={group}>
+            <div className="nav-title">{group}</div>
+            {ids.map((i) => {
+              const Icon = icons[i]
+              return (
+                <button
+                  key={i}
+                  className={'nav ' + (tab === i ? 'chosen' : '')}
+                  aria-pressed={tab === i}
+                  onClick={() => {
+                    setInitialId(undefined)
+                    setTab(i)
+                    setNotice('')
+                    if (form) setError('')
+                  }}
+                >
+                  <span className={'nav-icon nav-icon-' + i}>
+                    <Icon size={15} />
+                  </span>
+                  {tabs[i]}
+                </button>
+              )
+            })}
+          </div>
+        ))}
         <Appearance />
-        <div className="connection">
+        <div className="connection" role="status">
           <i className={saved ? 'online' : ''} />
           {saved ? '本地服务已连接' : '等待本地服务'}
           {!saved && <button onClick={load}>重试</button>}
@@ -311,8 +353,20 @@ export default function App() {
       <main>
         <div className="h-8 shrink-0" style={dragStyle()} />
         <section key={tab} className="reveal">
-          {tab === 3 ? (
-            <History shortcut={shortcut} />
+          {tab === 6 ? (
+            <Privacy />
+          ) : tab === 5 ? (
+            <Records preferences={() => setTab(6)} />
+          ) : tab === 4 ? (
+            <Library initialId={initialId} />
+          ) : tab === 3 ? (
+            <History
+              shortcut={shortcut}
+              open={(id) => {
+                setInitialId(id)
+                setTab(4)
+              }}
+            />
           ) : !form || !k ? (
             <div className="empty">{error || '正在载入设置…'}</div>
           ) : (
@@ -321,9 +375,13 @@ export default function App() {
                 <>
                   <h1>模型服务</h1>
                   <p>为截图问答和 AI 翻译选择支持图片输入的模型。</p>
-                  <div className="segmented options" aria-label="服务商">
+                  <div className="segmented options" role="group" aria-label="服务商">
                     {providerIds.map((id) => (
-                      <button key={id} aria-pressed={id === form.provider} onClick={() => choose(id)}>
+                      <button
+                        key={id}
+                        aria-pressed={id === form.provider}
+                        onClick={() => choose(id)}
+                      >
                         {providers[id].name}
                       </button>
                     ))}
@@ -403,38 +461,28 @@ export default function App() {
                   <h1>翻译与指令</h1>
                   <p>离线翻译需先在 macOS 系统设置中下载对应语言包。</p>
                   <Field label="默认翻译语言">
-                    <select
+                    <Select
                       value={form.targetLang}
                       onChange={(e) => update({ targetLang: e.target.value })}
                     >
                       {languages.map((l) => (
                         <option key={l}>{l}</option>
                       ))}
-                    </select>
+                    </Select>
                   </Field>
-                  <Field label="问答快捷指令 · 每行一条，最多 8 条">
-                    <textarea
-                      rows={7}
-                      value={form.prompts.join('\n')}
-                      onChange={(e) => update({ prompts: e.target.value.split('\n').slice(0, 8) })}
-                    />
-                  </Field>
-                  <button className="minor" onClick={() => update({ prompts: defaultPrompts })}>
-                    恢复默认指令
-                  </button>
-                  <div className="hint">
-                    前三条指令会显示在问答输入框上方。按 ⌘K 搜索全部指令，回车即可连同截图一起发送。
-                  </div>
+                  <Commands form={form} saved={saved} update={update} />
                 </>
               )}
               {tab === 2 && (
                 <>
-                  <h1>知识库</h1>
-                  <p>让 AI 在回答截图问题时查阅你的参考资料。</p>
+                  <h1>检索来源</h1>
+                  <p>让 AI 在回答截图问题时查阅参考资料。不会自动检索「我的收藏」。</p>
                   <label className="row switch">
                     <span>
                       启用知识库检索
-                      <small>{k.enabled ? '回答时会查询所选资料' : '关闭时可直接使用截图问答'}</small>
+                      <small>
+                        {k.enabled ? '回答时会查询所选资料' : '关闭时可直接使用截图问答'}
+                      </small>
                     </span>
                     <input
                       type="checkbox"
@@ -471,12 +519,16 @@ export default function App() {
                           <input
                             value={k.docsDir}
                             placeholder="server/data/kb"
-                            onChange={(e) => update({ knowledge: { ...k, docsDir: e.target.value } })}
+                            onChange={(e) =>
+                              update({ knowledge: { ...k, docsDir: e.target.value } })
+                            }
                           />
                         </Field>
                       ) : (
                         <>
-                          <Field label={k.provider === 'dify' ? 'Dify API 地址' : 'RAGFlow API 地址'}>
+                          <Field
+                            label={k.provider === 'dify' ? 'Dify API 地址' : 'RAGFlow API 地址'}
+                          >
                             <input
                               value={k.baseURL}
                               placeholder={
@@ -493,7 +545,9 @@ export default function App() {
                           <Field label={k.provider === 'dify' ? '知识库 ID' : '数据集 ID'}>
                             <input
                               value={k.dataset}
-                              onChange={(e) => update({ knowledge: { ...k, dataset: e.target.value } })}
+                              onChange={(e) =>
+                                update({ knowledge: { ...k, dataset: e.target.value } })
+                              }
                             />
                           </Field>
                           <Field label="检索 API Key">
@@ -540,7 +594,7 @@ export default function App() {
             </fieldset>
           )}
         </section>
-        {tab !== 3 && form && (
+        {tab < 3 && form && (
           <footer>
             <span role="status" className={error ? 'danger' : 'success'}>
               {error || notice}

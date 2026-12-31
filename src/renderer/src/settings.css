@@ -43,8 +43,73 @@
   font-weight: 650;
   letter-spacing: -0.55px;
 }
-.brand svg {
-  filter: drop-shadow(0 2px 3px #1578ff29);
+.brand-trigger {
+  anchor-name: --brand-button;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: -3.5px -4px;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+.brand-trigger svg {
+  color: var(--sub);
+}
+.brand-trigger:hover,
+.brand-trigger:has(+ :popover-open) {
+  color: var(--blue);
+}
+#icon-picker {
+  position: fixed;
+  inset: auto;
+  top: anchor(--brand-button bottom, 70px);
+  left: anchor(--brand-button left, 14px);
+  margin: 8px 0 0;
+  width: 276px;
+  padding: 14px 12px 12px;
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 30px #12192c29, var(--elevation);
+  letter-spacing: normal;
+}
+#icon-picker h2 {
+  margin: 0 0 9px 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.icon-options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.icon-options button {
+  position: relative;
+  border-radius: 11px;
+  padding: 3px 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.icon-options img {
+  margin: 0 auto 2px;
+}
+.icon-options button:hover {
+  background: var(--hover);
+}
+.icon-options button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--blue);
+}
+.icon-options svg {
+  position: absolute;
+  top: 52px;
+  right: 5px;
+  padding: 2px;
+  border-radius: 50%;
+  color: white;
+  background: var(--action);
+  box-shadow: 0 0 0 2px var(--tint);
 }
 .capture {
   padding: 10px 11px;
@@ -63,6 +128,9 @@
   color: var(--blue);
 }
 .capture kbd {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin-left: auto;
   color: var(--sub);
   font: 12px system-ui;
@@ -85,6 +153,7 @@
   color: var(--sub);
 }
 .nav {
+  width: 100%;
   padding: 8px 9px;
   margin-bottom: 3px;
   border-radius: 9px;
@@ -108,14 +177,17 @@
   background: linear-gradient(#5499ff, #2076ee);
   box-shadow: inset 0 1px 1px #fff3;
 }
-.nav:nth-of-type(4) .nav-icon {
+.nav-icon-1 {
   background: linear-gradient(#a892fd, #8064d9);
 }
-.nav:nth-of-type(5) .nav-icon {
+.nav-icon-2 {
   background: linear-gradient(#55c2a4, #249880);
 }
-.nav:nth-of-type(6) .nav-icon {
+.nav-icon-3 {
   background: linear-gradient(#ffa456, #ef8223);
+}
+.nav-icon-4 {
+  background: linear-gradient(#56a7fe, #1060d5);
 }
 .appearance {
   margin-top: auto;
@@ -141,6 +213,7 @@
 .settings section {
   padding: 8px var(--pad) 26px;
   overflow-y: auto;
+  scroll-padding-block: 8px 26px;
   flex: 1;
 }
 .settings fieldset {
@@ -275,8 +348,38 @@
   padding: 14px;
 }
 .switch input {
-  width: 17px;
-  height: 17px;
+  appearance: none;
+  flex: none;
+  display: flex;
+  align-items: center;
+  width: 34px;
+  height: 20px;
+  border: 1px solid var(--sub);
+  border-radius: 999px;
+  padding: 2px;
+  background: var(--soft);
+  cursor: pointer;
+}
+.switch input::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--sub);
+  transition: transform 0.15s;
+}
+.switch input:checked {
+  border-color: var(--action);
+  background: var(--action);
+}
+.switch input:checked::before {
+  transform: translateX(14px);
+  background: white;
+}
+.switch input:focus-visible,
+.knowledge-source input:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
 }
 .empty {
   flex-direction: column;
@@ -293,6 +396,7 @@
 .recent img {
   width: 104px;
   height: 64px;
+  flex-shrink: 0;
   object-fit: contain;
   background: var(--soft);
   border-radius: 6px;
@@ -300,6 +404,15 @@
 .recent strong {
   font-weight: 550;
   color: var(--ink);
+}
+.recent-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.recent > div {
+  min-width: 0;
 }
 @media (max-width: 720px) {
   .settings aside {
@@ -320,6 +433,8 @@
 .shortcut-dialog {
   margin: auto;
   width: min(420px, calc(100vw - 32px));
+  max-height: calc(100% - 32px);
+  overscroll-behavior: contain;
   padding: 22px;
   border: 1px solid var(--line);
   border-radius: 15px;
@@ -358,6 +473,7 @@
 .shortcut-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
@@ -413,4 +529,121 @@
   margin-top: 16px;
   color: var(--sub);
   cursor: pointer;
+}
+
+/* Chromium's customizable select keeps keyboard navigation and paints the
+   popup in the top layer, including when the field is inside a modal. */
+.settings select,
+.settings select::picker(select) {
+  appearance: base-select;
+}
+.settings select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 9px;
+  cursor: pointer;
+  color: var(--ink);
+  font: inherit;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 10px;
+  padding: 9px 12px;
+  white-space: nowrap;
+}
+.settings select:disabled {
+  cursor: default;
+  color: var(--sub);
+}
+.settings select::picker-icon {
+  content: '';
+  margin: -3px 2px 0 4px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--sub);
+  border-bottom: 1.5px solid var(--sub);
+  transform: rotate(45deg);
+  flex: none;
+}
+.settings select:enabled:hover {
+  border-color: var(--sub);
+}
+.settings select:focus-visible,
+.settings select:open {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--tint);
+}
+.settings select::picker(select) {
+  inset: auto;
+  position-area: bottom span-left;
+  justify-self: end;
+  position-try-fallbacks: flip-block;
+  margin-block: 5px;
+  width: anchor-size(width);
+  max-height: min(240px, 40vh);
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 6px 22px #10172924;
+  overflow: auto;
+}
+.settings select option {
+  border-radius: 7px;
+  padding: 7px 8px;
+  line-height: 1.55;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.settings select option:checked {
+  color: var(--blue);
+  background: var(--tint);
+}
+.settings select option:is(:hover, :focus-visible) {
+  background: var(--soft);
+  outline: none;
+}
+.settings select option::checkmark {
+  order: 1;
+  margin-left: auto;
+}
+.settings select selectedcontent {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+.settings select > button {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+}
+.settings select option {
+  display: flex;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-height: 610px) {
+  .settings aside {
+    padding-bottom: 10px;
+  }
+  .brand {
+    padding: 35px 7px 12px;
+  }
+  .nav-title {
+    margin-block: 9px 4px;
+  }
+  .nav {
+    padding-block: 6px;
+  }
+  .connection {
+    padding-top: 9px;
+  }
 }

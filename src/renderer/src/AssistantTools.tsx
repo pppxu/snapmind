@@ -1,3 +1,4 @@
+import './screenshot.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowUpRight,
@@ -29,6 +30,7 @@ export function Screenshot({
       <button
         type="button"
         className={'shot ' + className}
+        aria-label="放大查看截图"
         title="放大查看截图"
         onClick={() => {
           setZoom(false)
@@ -51,10 +53,18 @@ export function Screenshot({
         }}
       >
         <div className="lightbox-actions">
-          <button onClick={() => setZoom(!zoom)} title={zoom ? '适应窗口' : '原始大小'}>
+          <button
+            onClick={() => setZoom(!zoom)}
+            aria-label={zoom ? '适应窗口' : '原始大小'}
+            title={zoom ? '适应窗口' : '原始大小'}
+          >
             {zoom ? <ZoomOut size={18} /> : <ZoomIn size={18} />}
           </button>
-          <button onClick={() => dialog.current?.close()} title="关闭预览 (Esc)">
+          <button
+            onClick={() => dialog.current?.close()}
+            aria-label="关闭预览"
+            title="关闭预览 (Esc)"
+          >
             <X size={18} />
           </button>
         </div>
@@ -82,17 +92,31 @@ function info(text: string) {
 
 interface PromptProps {
   prompts: string[]
+  names?: string[]
+  textLanguage?: string
   disabled: boolean
   send: (text: string) => void
 }
-export function PromptActions({ prompts, disabled, send }: PromptProps) {
+export function PromptActions({ prompts, names, textLanguage, disabled, send }: PromptProps) {
   const palette = useRef<HTMLDialogElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(0)
-  const matches = prompts.filter((t) =>
-    (info(t).title + t).toLowerCase().includes(query.trim().toLowerCase())
+  const commands = prompts.map((text, i) => {
+    const { title, Icon } = info(text)
+    const prompt = textLanguage && text === defaultPrompts[0] ? '总结这段文字的要点' : text
+    return { title: names?.[i] || title, Icon, prompt }
+  })
+  if (textLanguage)
+    commands.unshift({
+      title: '翻译',
+      Icon: FileText,
+      prompt: '请将原文翻译为' + textLanguage + '，只输出译文。',
+    })
+  const matches = commands.filter(({ title, prompt }) =>
+    (title + prompt).toLowerCase().includes(query.trim().toLowerCase())
   )
+  const source = textLanguage ? '原文' : '截图'
   const open = () => {
     setQuery('')
     setSelected(0)
@@ -118,19 +142,18 @@ export function PromptActions({ prompts, disabled, send }: PromptProps) {
     palette.current?.close()
     send(text)
   }
-  if (!prompts.length) return null
+  if (!commands.length) return null
   return (
     <>
       <div className="quick-actions">
-        {prompts.slice(0, 3).map((text, i) => {
-          const { title, Icon } = info(text)
+        {commands.slice(0, 3).map(({ title, Icon, prompt }, i) => {
           return (
             <button
               type="button"
               key={i}
               disabled={disabled}
-              onClick={() => run(text)}
-              title={'发送截图和指令 · ' + text}
+              onClick={() => run(prompt)}
+              title={'发送' + source + '和指令 · ' + prompt}
             >
               <Icon size={14} />
               <span>{title}</span>
@@ -141,6 +164,7 @@ export function PromptActions({ prompts, disabled, send }: PromptProps) {
           type="button"
           disabled={disabled}
           onClick={open}
+          aria-label="搜索快捷指令"
           title="搜索快捷指令 (⌘K)"
           className="command-toggle"
         >
@@ -179,7 +203,7 @@ export function PromptActions({ prompts, disabled, send }: PromptProps) {
                 }
                 if (e.key === 'Enter') {
                   e.preventDefault()
-                  run(matches[selected])
+                  run(matches[selected]?.prompt)
                 }
               }}
             />
@@ -187,8 +211,7 @@ export function PromptActions({ prompts, disabled, send }: PromptProps) {
           </div>
           <div className="command-list" role="listbox" aria-label="选择并发送指令">
             {!matches.length && <p>没有匹配的指令</p>}
-            {matches.map((text, i) => {
-              const { Icon } = info(text)
+            {matches.map(({ title, Icon, prompt }, i) => {
               return (
                 <button
                   type="button"
@@ -196,16 +219,19 @@ export function PromptActions({ prompts, disabled, send }: PromptProps) {
                   role="option"
                   aria-selected={selected === i}
                   onMouseMove={() => setSelected(i)}
-                  onClick={() => run(text)}
+                  onClick={() => run(prompt)}
                 >
                   <Icon size={16} />
-                  <span>{text}</span>
+                  <span>
+                    <strong>{title}</strong>
+                    {title !== prompt && <small>{prompt}</small>}
+                  </span>
                   <ArrowUpRight size={15} />
                 </button>
               )
             })}
           </div>
-          <div className="command-help">↑ ↓ 选择　↵ 发送截图和指令</div>
+          <div className="command-help">↑ ↓ 选择　↵ 发送{source}和指令</div>
         </div>
       </dialog>
     </>

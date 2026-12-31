@@ -34,6 +34,7 @@ export function ModelPicker({ view, active, busy, messages, onSelect }: PickerPr
   const [choice, setChoice] = useState(active)
   const box = useRef<HTMLDivElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
   const host = hostOf(active.baseURL)
   const profile = view.profiles[active.provider] ?? view
   const ready = profile.apiKeySet || ['127.0.0.1', 'localhost', '[::1]'].includes(host)
@@ -50,6 +51,7 @@ export function ModelPicker({ view, active, busy, messages, onSelect }: PickerPr
         : '已配置，尚未验证连接'
   useEffect(() => {
     if (!open) return
+    menu.current?.focus()
     const outside = (e: PointerEvent) => {
       if (!box.current?.contains(e.target as Node)) setOpen(false)
     }
@@ -84,7 +86,14 @@ export function ModelPicker({ view, active, busy, messages, onSelect }: PickerPr
     toggle.current?.focus()
   }
   return (
-    <div ref={box} className="relative ml-auto min-w-0" style={noDragStyle()}>
+    <div
+      ref={box}
+      className="relative ml-auto min-w-0"
+      style={noDragStyle()}
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+      }}
+    >
       <button
         type="button"
         ref={toggle}
@@ -120,9 +129,11 @@ export function ModelPicker({ view, active, busy, messages, onSelect }: PickerPr
       </button>
       {open && (
         <div
+          ref={menu}
           role="dialog"
           aria-label="切换当前对话模型"
-          className="absolute top-9 right-0 z-30 max-h-[calc(100vh-60px)] w-[328px] overflow-auto rounded-xl model-menu p-3 text-xs reveal"
+          tabIndex={-1}
+          className="model-menu absolute top-9 right-0 z-30 overflow-auto overscroll-contain rounded-xl p-3 text-xs reveal"
         >
           <div className="flex items-center justify-between mb-2 text-[var(--sub)]">
             <span>选择服务 · 仅本次对话</span>
@@ -196,20 +207,20 @@ export function ModelPicker({ view, active, busy, messages, onSelect }: PickerPr
               </div>
             )}
             <p className="mt-2 text-[11px] leading-5 text-[var(--sub)]">
-              请输入该服务支持的视觉模型 ID。下次提问会将截图和对话记录发给所选服务。
+              下次提问会将原文或截图以及对话记录发给所选服务。
             </p>
             <div className="mt-2 flex justify-end gap-2">
               <button
                 type="button"
                 className="px-3 py-1.5 text-[var(--sub)]"
-                onClick={() => setOpen(false)}
+                onClick={() => {
+                  setOpen(false)
+                  toggle.current?.focus()
+                }}
               >
                 取消
               </button>
-              <button
-                disabled={!choice.model.trim()}
-                className="rounded-lg bg-blue-500 px-3 py-1.5 text-white disabled:opacity-40"
-              >
+              <button disabled={!choice.model.trim()} className="primary">
                 使用此模型
               </button>
             </div>
@@ -224,7 +235,13 @@ function duration(ms: number) {
   return ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(2) + ' s'
 }
 
-export function AnswerFooter({ message }: { message: ChatTurn }) {
+export function AnswerFooter({
+  message,
+  children,
+}: {
+  message: ChatTurn
+  children?: React.ReactNode
+}) {
   const [copied, setCopied] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const details = useRef<HTMLDListElement>(null)
@@ -266,6 +283,7 @@ export function AnswerFooter({ message }: { message: ChatTurn }) {
           {copied ? <Check size={12} /> : <Copy size={12} />}
           {copied ? '已复制' : '复制回答'}
         </button>
+        {children}
       </div>
       {s && expanded && (
         <dl

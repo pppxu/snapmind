@@ -22,11 +22,12 @@ function Pin(): JSX.Element {
     >
       {init && <img src={init.image} alt="" draggable={false} className="h-full w-full select-none" />}
       <div
-        className="glass absolute top-1.5 right-1.5 hidden items-center gap-1 rounded-xl p-1 group-hover:flex"
+        className="glass pointer-events-none absolute top-1.5 right-1.5 flex items-center gap-1 rounded-xl p-1 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
         style={noDragStyle()}
       >
         <button
           onClick={() => init && window.api.pinCopy(init.image)}
+          aria-label="复制图片"
           title="复制图片"
           className="flex h-6 w-6 items-center justify-center rounded-lg hover:bg-[var(--hover)]"
         >
@@ -34,6 +35,7 @@ function Pin(): JSX.Element {
         </button>
         <button
           onClick={() => window.api.pinClose()}
+          aria-label="关闭贴图"
           title="关闭贴图"
           className="flex h-6 w-6 items-center justify-center rounded-lg hover:bg-red-500 hover:text-white"
         >

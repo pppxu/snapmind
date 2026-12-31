@@ -4,6 +4,7 @@ import type { JSX, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type {
   AssistantInitPayload,
+  LibraryPart,
   ConfigView,
   ModelSelection,
   ChatTurn,
@@ -13,6 +14,7 @@ import { api, ApiError } from './lib/api'
 import { dragStyle } from './lib/icons'
 import {
   ArrowUp,
+  Bookmark,
   Square,
   ScanText,
   Languages,
@@ -28,6 +30,7 @@ import { PromptActions, Screenshot } from './AssistantTools'
 import { defaultPrompts } from '../../shared/providers'
 import { exportImage, translatedImage } from './lib/image'
 import { ModelPicker, AnswerFooter, defaultSelection } from './ModelPicker'
+import { FloatTools, Capsule, ContextText } from './Floating'
 import { ScrollView } from './ScrollView'
 import './styles.css'
 import './assistant.css'
@@ -48,6 +51,46 @@ function Header({
       <span className="title-name">{title}</span>
       {children}
     </div>
+  )
+}
+
+function SavePart({ source, part }: { source?: string; part: LibraryPart }) {
+  const [saved, setSaved] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  if (!source) return null
+  const key = JSON.stringify(part)
+  const done = saved === key
+  return (
+    <button
+      type="button"
+      className="save-part"
+      disabled={busy || !part.text.trim()}
+      title="将来源和这段内容保存到我的收藏"
+      onClick={async () => {
+        setBusy(true)
+        setFailed(false)
+        try {
+          await window.api.libraryAttach(source, part)
+          setSaved(key)
+        } catch {
+          setFailed(true)
+        } finally {
+          setBusy(false)
+        }
+      }}
+    >
+      {done ? <Check size={14} /> : <Bookmark size={14} />}
+      {busy
+        ? '收藏中…'
+        : failed
+          ? '收藏失败，重试'
+          : done
+            ? '已收藏'
+            : part.kind === 'ask'
+              ? '收藏回答'
+              : '收藏'}
+    </button>
   )
 }
 
@@ -78,10 +121,13 @@ function OcrView({ init }: { init: AssistantInitPayload }) {
             setStatus('已编辑')
           }}
         />
-        <div className="flex justify-between items-center text-xs muted">
-          <span>
+        <div className="flex flex-wrap gap-2 items-center text-xs muted">
+          <span role="status">
             {status} · {text.length} 字符
           </span>
+          <div className="ml-auto">
+            <SavePart source={init.historyId} part={{ kind: 'ocr', text }} />
+          </div>
           <button
             disabled={!text}
             className="primary"
@@ -117,6 +163,7 @@ function TranslateView({ init }: { init: AssistantInitPayload }): JSX.Element {
   const [preview, setPreview] = useState('')
   const [status, setStatus] = useState<'loading' | 'done' | 'error'>('loading')
   const [result, setResult] = useState('')
+  const [language, setLanguage] = useState('')
   const [sourceText, setSourceText] = useState('')
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
@@ -134,6 +181,7 @@ function TranslateView({ init }: { init: AssistantInitPayload }): JSX.Element {
         throw new ApiError('无法生成译图，请使用普通翻译')
       if (seq !== reqSeq.current) return
       setPreview(image)
+      setLanguage(res.targetLang)
       setResult(res.translation)
       setSourceText(res.sourceText ?? '')
       setStatus('done')
@@ -190,7 +238,11 @@ function TranslateView({ init }: { init: AssistantInitPayload }): JSX.Element {
         <div className="translate-options">
           <span>
             <ShieldCheck size={14} />
-            {engine === 'local' ? '仅在本机处理' : overlay ? '向模型提交识别文字' : '向模型提交截图'}
+            {engine === 'local'
+              ? '仅在本机处理'
+              : overlay
+                ? '向模型提交识别文字'
+                : '向模型提交截图'}
           </span>
           <label>
             <input
@@ -207,14 +259,16 @@ function TranslateView({ init }: { init: AssistantInitPayload }): JSX.Element {
         </div>
         <Screenshot image={preview || init.image} className="source-shot" />
         {status === 'loading' && (
-          <div className="state">
+          <div className="state" role="status">
             <LoaderCircle className="animate-spin" size={20} />
             正在识别并翻译…
           </div>
         )}
         {status === 'error' && (
           <div className="state">
-            <p className="danger">{error}</p>
+            <p className="danger" role="alert">
+              {error}
+            </p>
             <div className="flex gap-2">
               <button className="secondary" onClick={() => exportImage(init, init.image, 'ocr')}>
                 仅提取原文
@@ -240,6 +294,10 @@ function TranslateView({ init }: { init: AssistantInitPayload }): JSX.Element {
               </article>
             </div>
             <div className="translate-actions">
+              <SavePart
+                source={init.historyId}
+                part={{ kind: 'translate', language, engine, text: result, original: sourceText }}
+              />
               {preview && (
                 <>
                   <button className="secondary" onClick={() => exportImage(init, preview, 'pin')}>
@@ -263,7 +321,17 @@ function TranslateView({ init }: { init: AssistantInitPayload }): JSX.Element {
   )
 }
 
-function Answer({ message, streaming = false }: { message: ChatTurn; streaming?: boolean }) {
+function Answer({
+  message,
+  streaming = false,
+  source,
+  question,
+}: {
+  message: ChatTurn
+  streaming?: boolean
+  source?: string
+  question?: string
+}) {
   return (
     <article className="answer reveal">
       <Suspense fallback={<div className="whitespace-pre-wrap">{message.content}</div>}>
@@ -287,7 +355,22 @@ function Answer({ message, streaming = false }: { message: ChatTurn; streaming?:
           ))}
         </details>
       )}
-      {!streaming && <AnswerFooter message={message} />}
+      {!streaming && (
+        <AnswerFooter message={message}>
+          {question && (
+            <SavePart
+              source={source}
+              part={{
+                kind: 'ask',
+                question,
+                text: message.content,
+                model: message.stats?.reportedModel || message.stats?.requestedModel || '',
+                sources: message.sources?.map((s) => s.title + ' · ' + s.source) ?? [],
+              }}
+            />
+          )}
+        </AnswerFooter>
+      )}
     </article>
   )
 }
@@ -375,7 +458,12 @@ function AskView({ init }: { init: AssistantInitPayload }): JSX.Element {
     setDraft('')
     try {
       const res = await api.ask(
-        { image: init.image, question: q, history: history.slice(-40), selection: active },
+        {
+          ...(init.text ? { contextText: init.text } : { image: init.image }),
+          question: q,
+          history: history.slice(-40),
+          selection: active,
+        },
         request.signal,
         (delta) => setDraft((v) => v + delta)
       )
@@ -431,8 +519,11 @@ function AskView({ init }: { init: AssistantInitPayload }): JSX.Element {
             }}
           />
         ) : (
-          <span className="ml-auto text-xs muted">{configError ? '服务未连接' : '读取配置中…'}</span>
+          <span className="ml-auto text-xs muted">
+            {configError ? '服务未连接' : '读取配置中…'}
+          </span>
         )}
+        <FloatTools initialKept={!!init.kept} />
       </Header>
       {configError && (
         <div role="alert" className="warning">
@@ -448,11 +539,15 @@ function AskView({ init }: { init: AssistantInitPayload }): JSX.Element {
         }}
       >
         <div ref={thread} className={'thread' + (!messages.length ? ' fresh' : '')}>
-          <Screenshot image={init.image} className="attachment" />
+          {init.text ? (
+            <ContextText text={init.text} origin={init.origin} />
+          ) : (
+            <Screenshot image={init.image} className="attachment" />
+          )}
           {!messages.length && (
             <div className="intro">
-              <h1>想了解截图里的什么？</h1>
-              <p>选择快捷指令或输入问题，发送时会附上截图。</p>
+              <h1>{init.text ? '想对这段文字做什么？' : '想了解截图里的什么？'}</h1>
+              <p>选择指令或输入问题，发送时会附上{init.text ? '原文' : '截图'}。</p>
             </div>
           )}
           {messages.map((m, i) =>
@@ -461,7 +556,12 @@ function AskView({ init }: { init: AssistantInitPayload }): JSX.Element {
                 {m.content}
               </div>
             ) : (
-              <Answer key={i} message={m} />
+              <Answer
+                key={i}
+                message={m}
+                source={init.historyId}
+                question={messages[i - 1]?.content}
+              />
             )
           )}
           {busy &&
@@ -483,11 +583,15 @@ function AskView({ init }: { init: AssistantInitPayload }): JSX.Element {
       <div className="chat-bottom">
         <PromptActions
           prompts={suggestions}
+          names={view?.promptNames}
+          textLanguage={init.text ? view?.targetLang || '简体中文' : undefined}
           disabled={busy || !active || !!configError}
           send={(text) => void send(text)}
         />
         <div className="composer">
-          {messages.length > 0 && <Screenshot image={init.image} className="tiny-shot" />}
+          {!init.text && messages.length > 0 && (
+            <Screenshot image={init.image} className="tiny-shot" />
+          )}
           <textarea
             ref={composer}
             disabled={busy}
@@ -497,11 +601,12 @@ function AskView({ init }: { init: AssistantInitPayload }): JSX.Element {
             rows={1}
             aria-label="输入问题"
             placeholder={
-              busy ? '正在生成回答…' : messages.length ? '继续追问这张截图…' : '输入问题，按回车发送…'
+              busy ? '正在生成回答…' : messages.length ? '继续追问…' : '输入问题，按回车发送…'
             }
           />
           <button
             className="send"
+            aria-label={busy ? '停止生成' : '发送问题'}
             title={busy ? '停止生成' : '发送 (Enter)'}
             onClick={() => (busy ? controller.current?.abort() : void send())}
             disabled={!busy && (!active || !!configError || !input.trim())}
@@ -529,6 +634,7 @@ function Assistant(): JSX.Element {
   }, [])
 
   if (!init) return <div className="state">正在加载截图…</div>
+  if (init.mode === 'capsule') return <Capsule />
   if (init.mode === 'ocr') return <OcrView key={sessionSeq} init={init} />
   if (init.mode === 'scroll') return <ScrollView key={sessionSeq} init={init} />
   return init.mode === 'translate' ? (

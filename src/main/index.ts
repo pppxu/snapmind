@@ -1,7 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { registerWorkspace } from './workspace'
 import { registerHistory } from './history'
-import { app, globalShortcut, ipcMain, Menu } from 'electron'
+import { libraryId, registerLibrary } from './library'
+import { app, globalShortcut, ipcMain, Menu, nativeImage } from 'electron'
+import { isAppIcon } from '../shared/appIcon'
 import { IPC } from '../shared/channels'
 import type { OverlaySubmitPayload } from '../shared/types'
 import { handleOverlaySubmit } from './actions'
@@ -35,7 +38,10 @@ function onCaptureHotkey(): void {
   void startCapture()
 }
 
-function applyCaptureShortcut(accelerator: string, persist = false): { ok: boolean; error?: string } {
+function applyCaptureShortcut(
+  accelerator: string,
+  persist = false
+): { ok: boolean; error?: string } {
   const prev = captureShortcut
   const changed = accelerator !== prev
   if (changed) {
@@ -77,7 +83,7 @@ function registerIpc(): void {
     if (!e.senderFrame || e.senderFrame !== e.sender.mainFrame) throw new Error('无效的请求来源')
     return readFile(resolve('server/data/.session-3789'), 'utf8')
   })
-  registerHistory(handleOverlaySubmit)
+  registerLibrary()
   ipcMain.handle(IPC.ScrollCapture, (e) => {
     const p = scrollRegion(e.sender.id)
     return p ? captureNext(p) : ''
@@ -90,6 +96,17 @@ function registerIpc(): void {
     void startCapture()
   })
 
+  ipcMain.on(IPC.SetDockIcon, (e, id: unknown) => {
+    if (
+      !app.dock ||
+      !isAppIcon(id) ||
+      e.sender !== getMainWindow()?.webContents ||
+      e.senderFrame !== e.sender.mainFrame
+    )
+      return
+    const image = nativeImage.createFromPath(join(__dirname, '../../resources/icons', id + '.png'))
+    if (!image.isEmpty()) app.dock.setIcon(image)
+  })
   ipcMain.handle(IPC.GetShortcut, () => captureShortcut)
   ipcMain.on(IPC.RecordShortcut, (e, active: boolean) => {
     if (e.sender !== getMainWindow()?.webContents || e.senderFrame !== e.sender.mainFrame) return
@@ -183,6 +200,10 @@ if (!gotLock) {
     if (!res.ok && saved !== DEFAULT_CAPTURE_SHORTCUT) {
       res = applyCaptureShortcut(DEFAULT_CAPTURE_SHORTCUT)
     }
+    const resumeSaved = registerWorkspace(
+      () => !!shortcutRecorder && !!getMainWindow()?.isFocused()
+    )
+    registerHistory(handleOverlaySubmit, libraryId, resumeSaved)
     if (!res.ok) {
       console.warn(`[shortcut] 截图快捷键注册失败（${saved}）：${res.error}`)
     }

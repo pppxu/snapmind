@@ -1,6 +1,14 @@
 import type { Provider } from './providers'
 
-export type CaptureAction = 'scroll' | 'copy' | 'save' | 'pin' | 'translate' | 'ask' | 'ocr'
+export type CaptureAction =
+  | 'collect'
+  | 'scroll'
+  | 'copy'
+  | 'save'
+  | 'pin'
+  | 'translate'
+  | 'ask'
+  | 'ocr'
 
 export interface Rect {
   x: number
@@ -38,10 +46,13 @@ export interface PinInitPayload {
   y: number
 }
 
-export type AssistantMode = 'scroll' | 'translate' | 'ask' | 'ocr'
+export type AssistantMode = 'capsule' | 'scroll' | 'translate' | 'ask' | 'ocr'
 
 export interface AssistantInitPayload {
   mode: AssistantMode
+  text?: string
+  origin?: string
+  kept?: boolean
   x?: number
   y?: number
   historyId?: string
@@ -69,6 +80,7 @@ export interface AppConfig extends ModelProfile {
   apiKey: string
   targetLang: string
   prompts: string[]
+  promptNames?: string[]
   knowledge: KnowledgeConfig
   knowledgeKey: string
 }
@@ -137,6 +149,7 @@ export interface TranslateRequest {
 }
 
 export interface TranslateResponse {
+  targetLang: string
   translation: string
   engine?: TranslateEngine
   sourceText?: string
@@ -144,6 +157,9 @@ export interface TranslateResponse {
 }
 
 export interface AskRequest {
+  contextText?: string
+  composeCommand?: boolean
+  library?: LibraryEvidence[]
   selection?: ModelSelection
   image?: string
   question: string
@@ -165,6 +181,7 @@ export interface AskResponse {
 }
 
 export interface RecentItem {
+  libraryId?: string
   id: string
   time: number
   thumb: string
@@ -173,3 +190,68 @@ export interface RecentItem {
   action: CaptureAction
   turns: number
 }
+
+export interface LibraryQuery {
+  semantic?: boolean
+  query: string
+  tag: string
+  untagged: boolean
+  page: number
+}
+
+export interface LibraryEdit {
+  body?: { text: string; url: string }
+  title?: string
+  tags: string[]
+  note: string
+}
+
+export interface LibrarySummary {
+  onlyLink?: boolean
+  kind: 'image' | 'text'
+  url: string
+  id: string
+  title: string
+  tags: string[]
+  created: number
+  status: 'pending' | 'ready' | 'failed'
+  thumb: string
+  snippet: string
+}
+
+export interface LibraryPage {
+  semantic?: boolean
+  items: LibrarySummary[]
+  total: number
+  tags: string[]
+}
+
+export interface LibraryEntry extends Omit<LibrarySummary, 'snippet' | 'thumb'> {
+  parts: LibraryPart[]
+  note: string
+  text: string
+}
+
+export const LIBRARY_PAGE_SIZE = 20
+
+export type LibraryPart =
+  | { kind: 'ocr'; text: string }
+  | { kind: 'translate'; text: string; original: string; language: string; engine: TranslateEngine }
+  | { kind: 'ask'; text: string; question: string; model: string; sources: string[] }
+
+export interface LibraryDraft {
+  title: string
+  text: string
+  url: string
+  tags: string[]
+}
+
+export type LibraryScope = { ids: string[] } | { tag: string }
+export interface LibraryFragment {
+  id: string
+  entryId: string
+  title: string
+  label: string
+  content: string
+}
+export type LibraryEvidence = Pick<LibraryFragment, 'label' | 'content'>

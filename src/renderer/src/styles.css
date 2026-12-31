@@ -13,7 +13,7 @@
   --hover: light-dark(#182e5110, #ffffff12);
   --blue: light-dark(#0069d9, #82baff);
   --tint: light-dark(#e4f0ff, #263b58);
-  --action: light-dark(#0875ee, #1677eb);
+  --action: light-dark(#056add, #0969db);
   --ok: light-dark(#18774b, #6ad29a);
   --danger: light-dark(#b33127, #ff9086);
   --warning: light-dark(#955b12, #fdc67e);
@@ -114,7 +114,7 @@ textarea {
     0 1px 2px #06419d1a;
 }
 .primary:hover:not(:disabled) {
-  background: #0869da;
+  background: #085dc5;
 }
 .secondary {
   background: var(--paper);
